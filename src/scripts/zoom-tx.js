@@ -1,7 +1,8 @@
 // How a section page enters and leaves its collage piece, picked with ?tx= while we choose one:
 //   object (default) each piece physically turns into its page: the Tamagotchi's LCD boots into it, the map unfolds,
-//                   the book's leaf turns, the trophy's scroll unrolls, the top photo flies into the album, the
-//                   sticky note peels, the stamp's envelope opens (one builder per section: zoom-tx-object.js)
+//                   the book's leaf turns, the camera pushes into the trophy's engraved plaque, the top photo flies
+//                   into the album, the sticky note peels, the stamp's envelope opens (one builder per section:
+//                   zoom-tx-object.js; checked numerically by scripts/check-tx-align.mjs)
 //   fade            plain crossfade over the held cover (no double exposure), eased
 //   morph           the piece's panel is the shared element: a rounded window opens from its centre to the full
 //                   page while the rest of the collage dims around the panel (View-Transitions-style morph)

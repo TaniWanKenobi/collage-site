@@ -46,6 +46,16 @@ a { color: var(--accent-ink); } a:hover { color: var(--text); }
    collage and the GPU re-ran that blur every scroll frame. The art is padded 22px left/right, 10px top, 34px bottom. */
 .sticker-art { position: absolute; left: -22px; top: -10px; width: calc(100% + 44px); height: calc(100% + 44px); max-width: none; object-fit: contain; pointer-events: none; }.sticker-deco { pointer-events: none; }
 /* label-maker strip naming a sticker */
+/* The trophy's engraved plaque (Trophy.astro): a black metal plate (the page's own paper colour) in a silver bevel
+   that sits outside the .zpanel, so the plate is exactly the panel. The engraving is a silvered print of the
+   Accomplishments page (zoom-tx-object.js puts it in .trophy-engr); until then, engraved lines. .plaque-sheen is the
+   metal's light (the cup's curve, a glint and the halftone of the art): the transition puts the same layer over the
+   real page and fades it out. */
+.trophy-plaque { position: absolute; inset: -1.6px; border-radius: 1px; background: linear-gradient(135deg, #f2f2ee, #8f8f8a 30%, #ecece8 52%, #707069 76%, #d8d8d2); box-shadow: 0 .8px 1.4px rgba(0,0,0,.55); pointer-events: none; }
+.trophy-engr { position: absolute; inset: 1.6px; overflow: hidden; background-color: var(--bg-2); }
+.trophy-engr:not(.is-print) { background-image: linear-gradient(90deg, transparent 15.5%, color-mix(in srgb, var(--text) 40%, transparent) 15.5%, color-mix(in srgb, var(--text) 40%, transparent) 16.5%, transparent 16.5%), repeating-linear-gradient(transparent 0 3.2px, color-mix(in srgb, var(--text) 30%, transparent) 3.2px 3.8px); background-size: 100% 100%, 54% 100%; background-position: 0 0, 22% 6px; background-repeat: no-repeat; }
+.trophy-engr > .zpage { opacity: 1; filter: grayscale(1) contrast(1.1); background-color: transparent; }
+.plaque-sheen { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 40; pointer-events: none; background-image: linear-gradient(105deg, transparent 18%, rgba(255,255,255,.13) 34%, rgba(255,255,255,.02) 46%, transparent 52%), linear-gradient(90deg, rgba(0,0,0,.42), transparent 20%, transparent 80%, rgba(0,0,0,.42)), radial-gradient(rgba(0,0,0,.22) 30%, transparent 34%); background-size: 300% 100%, 100% 100%, 1.4% 2.24%; background-position: 0% 0, 0 0, 0 0; background-repeat: no-repeat, no-repeat, repeat; }
 .label-tape { position: absolute; z-index: 2; padding: 3px 9px; background: var(--accent); color: var(--on-accent); font-size: 13px; font-weight: 700; letter-spacing: .12em; box-shadow: 0 3px 6px color-mix(in srgb, var(--shadow) 45%, transparent); pointer-events: none; }
 /* the old map scrap's grid, drawn over the baked map */
 .mapcard-grid { position: absolute; inset: 0; pointer-events: none; background-image: linear-gradient(color-mix(in srgb, var(--accent) 16%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--accent) 16%, transparent) 1px, transparent 1px); background-size: 20px 20px; }

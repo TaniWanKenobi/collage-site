@@ -4,13 +4,14 @@
 // reverses on the way out and costs nothing while the camera rests. At op 0 and 1 every builder leaves no trace
 // (no inline styles, its helper elements hidden), so the landed page is exactly the normal page: no layout shift.
 //   projects  (Tamagotchi)  the camera pushes into the LCD; the screen blanks, a refresh line draws the page under a
-//                           coarse pixel grid, and the grid refines away (nothing leaves the device)
+//                           coarse pixel grid, and the grid refines away (glass and page are mapped onto the OLED the
+//                           3D model drew, through the matrix model-stage.ts publishes)
 //   map       (map scrap)   the scrap is a folded map: the bottom panel swings down, then the right half swings
 //                           open (CSS 3D, crease shading), and the page is printed on the unfolded sheet
 //   writing   (book)        the book's right-hand leaf turns over the spine; its back is the page's left half and the
 //                           page's right half lies under it, so the open spread becomes the page
-//   timeline  (trophy)      a rolled scroll rises out of the cup, unrolls sideways into a ribbon, then opens out
-//                           top and bottom into the page
+//   timeline  (trophy)      the camera pushes into the engraved plaque on the cup; its engraving is a silvered print
+//                           of the page, which takes on the page's real colours as the metal's light fades
 //   photos    (photo stack) the top photo lifts and flies to its own polaroid in the album (shared element) while
 //                           the rest of the stack fans out to their slots
 //   guestbook (sticky note) the note peels off the pad from its corner (real fold geometry); the sheet under it is the page
@@ -69,6 +70,34 @@ function inertClone(src) {
   return c;
 }
 
+// Where el really is inside ref (ref's local px), through every transform between them (a polaroid's tilt, say):
+// zero-size probes at el's corners, read on screen and mapped back through ref's own screen box.
+// Returns the centre, size and angle of el's box, or null if it is not laid out.
+function quadIn(el, ref) {
+  if (!el.offsetWidth) return null;
+  var pos = el.style.position;
+  if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+  function at(box, px, py) {
+    var d = document.createElement('i');
+    d.style.cssText = 'position:absolute;left:' + px + 'px;top:' + py + 'px;width:0;height:0;padding:0;margin:0;border:0';
+    box.appendChild(d);
+    var b = d.getBoundingClientRect();
+    d.remove();
+    return [b.left, b.top];
+  }
+  var w = el.offsetWidth, h = boxH(el);
+  var c = [at(el, 0, 0), at(el, w, 0), at(el, 0, h)];
+  var o = at(ref, 0, 0), a = at(ref, 100, 0), b = at(ref, 0, 100);
+  el.style.position = pos;
+  var ax = (a[0] - o[0]) / 100, ay = (a[1] - o[1]) / 100, bx = (b[0] - o[0]) / 100, by = (b[1] - o[1]) / 100, det = ax * by - ay * bx;
+  var loc = c.map(function (p) { var dx = p[0] - o[0], dy = p[1] - o[1]; return [(dx * by - dy * bx) / det, (ax * dy - ay * dx) / det]; });
+  var ux = loc[1][0] - loc[0][0], uy = loc[1][1] - loc[0][1], vx = loc[2][0] - loc[0][0], vy = loc[2][1] - loc[0][1];
+  return { cx: loc[0][0] + (ux + vx) / 2, cy: loc[0][1] + (uy + vy) / 2, w: Math.hypot(ux, uy), h: Math.hypot(vx, vy), a: Math.atan2(uy, ux) * 180 / PI };
+}
+
+// Laid-out height without rounding (offsetHeight rounds: the Tamagotchi's panel is 37.5 px, the plaque 31.25 px).
+function boxH(el) { return parseFloat(getComputedStyle(el).height) || el.offsetHeight; }
+
 // Offset of el inside the page (layout px, no transforms), or null if it is not laid out.
 function offsetIn(el, pg) {
   var x = 0, y = 0, n = el;
@@ -89,33 +118,113 @@ function context(pg, cover) {
 }
 
 // ---------------------------------------------------------------- projects: the Tamagotchi's LCD boots into the page
-// Nothing leaves the device: the camera pushes into the screen (its bezel slides off past the viewport edges by
-// itself) while the LCD blanks to its own ink, a refresh line sweeps down drawing the page under a coarse pixel grid,
-// and the grid refines away into the crisp UI.
+// Nothing leaves the device and nothing is placed by eye: every layer is mapped onto the OLED the model actually drew.
+// model-stage.ts publishes, with each render of the morphing model, the matrix from the screen mesh's plane to clip
+// space (el.__screen). The glass (the blanked OLED) is that plane's dark recess and the page is printed on the
+// screen itself (a 16:10 window across the OLED's width): both are CSS homographies onto the projected corners, so
+// they turn, sway and grow with the drawn screen at every zoom. The camera pushes in until the page fills the view.
+// Projective maps (3x3, row-major) for pinning flat layers onto drawn surfaces: unit square -> quad q = [tl, tr, br, bl].
+function sq2q(q) {
+  var x0 = q[0][0], y0 = q[0][1], x1 = q[1][0], y1 = q[1][1], x2 = q[2][0], y2 = q[2][1], x3 = q[3][0], y3 = q[3][1];
+  var dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3, dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
+  var g = 0, h = 0;
+  if (Math.abs(dx3) > 1e-9 || Math.abs(dy3) > 1e-9) {
+    var den = dx1 * dy2 - dx2 * dy1;
+    g = (dx3 * dy2 - dx2 * dy3) / den; h = (dx1 * dy3 - dx3 * dy1) / den;
+  }
+  return [x1 - x0 + g * x1, x3 - x0 + h * x3, x0, y1 - y0 + g * y1, y3 - y0 + h * y3, y0, g, h, 1];
+}
+function mul3(A, B) {
+  var o = [];
+  for (var r = 0; r < 3; r++) for (var c = 0; c < 3; c++) o.push(A[r * 3] * B[c] + A[r * 3 + 1] * B[3 + c] + A[r * 3 + 2] * B[6 + c]);
+  return o;
+}
+function inv3(m) {
+  var a = m[0], b = m[1], c = m[2], d = m[3], e = m[4], f = m[5], g = m[6], h = m[7], i = m[8];
+  var A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g, D = a * A + b * B + c * C;
+  return [A / D, -(b * i - c * h) / D, (b * f - c * e) / D, B / D, (a * i - c * g) / D, -(a * f - c * d) / D, C / D, -(a * h - b * g) / D, (a * e - b * d) / D];
+}
+// The map taking the box (x0,y0)-(x0+w,y0+h) onto quad q.
+function rect2q(x0, y0, w, h, q) { return mul3(sq2q(q), [1 / w, 0, -x0 / w, 0, 1 / h, -y0 / h, 0, 0, 1]); }
+function css3(m) {
+  // 10 significant digits: the perspective terms are ~1e-6, so rounding to fixed decimals made them jitter.
+  var r6 = function (n) { return +(n / m[8]).toPrecision(10); };
+  return 'matrix3d(' + [m[0], m[3], 0, m[6], m[1], m[4], 0, m[7], 0, 0, 1, 0, m[2], m[5], 0, m[8]].map(r6).join(',') + ')';
+}
+// matrix3d mapping the box (0,0)-(w0,h0) onto quad q (transform-origin 0 0).
+function homography(w0, h0, q) { return css3(rect2q(0, 0, w0, h0, q)); }
+// Layout offset of el inside the camera's world (no transforms).
+function worldOff(el) {
+  var x = 0, y = 0, n = el;
+  while (n && n.id !== 'zm-world') { x += n.offsetLeft; y += n.offsetTop; n = n.offsetParent; }
+  return { x: x, y: y };
+}
+// The screen's whole dark recess (the green screen face and its dark rim, out to the light bezel) in units of the
+// lit screen texture's half size, measured on the rendered model square to the camera (1440x900): the texture
+// sits a little low in it. The recess has square corners (the bezel's bevel lines run into them).
+var RECESS = { l: 1.177, r: 1.177, t: 1.22, b: 1.126, z: 0.0012 };
 function tama(x) {
-  // The OLED glass is a little taller than the 16:10 panel: its edges blank with it (behind the page, in the panel).
+  var slot = x.panel.closest('#zm-world');
+  slot = slot && slot.querySelector('.m3d--world[data-morph="projects"]');
   var glass = div('tx-glass', x.panel, x.pg);
   var lcd = div('tx-lcd', x.pg);
   var grid = div('tx-lcdgrid', x.pg);
   var scan = div('tx-scan', x.pg);
+  var last = null;
+  // Panel-local position of a point (u, v) on the screen plane, in units of the screen's half size (-1..1 = edges).
+  // lz: height above the screen plane (m). The glass sits at the recess's rim, so the recess walls a turned model
+  // shows are under it too.
+  function proj(P, off, u, v, lz) {
+    var m = P.m, lx = u * P.w / 2, ly = v * P.h / 2;
+    var cx = m[0] * lx + m[4] * ly + m[8] * lz + m[12], cy = m[1] * lx + m[5] * ly + m[9] * lz + m[13], cw = m[3] * lx + m[7] * ly + m[11] * lz + m[15];
+    return [(cx / cw + 1) / 2 * P.cw + off.x, (1 - cy / cw) / 2 * P.ch + off.y];
+  }
+  function quad(P, off, l, r, t, b, k, lz) {
+    return [[-l, t], [r, t], [r, -b], [-l, -b]].map(function (c) { var p = proj(P, off, c[0], c[1], lz || 0); return [p[0] / k, p[1] / k]; });
+  }
+  function draw(S, op, W, H, k) {
+    last = [S, op, W, H, k];
+    var P = slot && slot.__screen;
+    var on = String(r2(seg(op, 0, 0.12)));
+    S.set(x.pg, 'opacity', on);
+    S.set(glass, 'display', 'block'); S.set(glass, 'opacity', on);
+    var M = 'none';
+    if (P) {
+      var so = worldOff(slot), po = worldOff(x.panel), off = { x: so.x - po.x, y: so.y - po.y };
+      // Glass: the recess, in panel px (it is a child of the panel, behind the page).
+      S.set(glass, 'transform', homography(100, 100, quad(P, off, RECESS.l, RECESS.r, RECESS.t, RECESS.b, 1, RECESS.z)));
+      // Page: a 16:10 window across the OLED's width, centred, in page px (the page is scaled by k in the panel).
+      // Once the model faces the camera this is the panel itself, so it eases into the identity with no jump.
+      var pv = (P.w / 1.6) / P.h, q = quad(P, off, 1, 1, pv, pv, k), id = [[0, 0], [W, 0], [W, H], [0, H]], t = seg(op, 0.5, 0.98);
+      q = q.map(function (p, i) { return [p[0] + (id[i][0] - p[0]) * t, p[1] + (id[i][1] - p[1]) * t]; });
+      M = t >= 1 ? 'none' : homography(W, H, q);
+    } else {
+      // No model drawn yet (WebGL off or still loading): the static poster's screen, a little taller than the panel.
+      var pw = x.panel.offsetWidth, ph = boxH(x.panel);
+      S.set(glass, 'transform', 'translate(' + r2(-0.025 * pw) + 'px, ' + r2(-0.2 * ph) + 'px) scale(' + r2(1.055 * pw / 100 * 1000) / 1000 + ', ' + r2(1.27 * ph / 100 * 1000) / 1000 + ')');
+    }
+    [x.zs, lcd, grid, scan].forEach(function (e) { S.set(e, 'transformOrigin', '0 0'); S.set(e, 'transform', M); });
+    // The page comes up as the screen's ink (the LCD covers it), so the OLED just blanks; then a refresh line
+    // sweeps down drawing the page under a coarse pixel grid, and the grid refines away into the crisp UI.
+    var Hs = Math.max(H, x.Hs || H), sw = seg(op, 0.14, 0.62), y = sw * Hs;
+    S.set(lcd, 'display', 'block'); S.set(lcd, 'width', W + 'px'); S.set(lcd, 'height', r2(Hs) + 'px');
+    S.set(lcd, 'clipPath', sw > 0 ? 'inset(' + r2(y) + 'px 0 0 0)' : '');
+    S.set(scan, 'display', sw > 0 && sw < 1 ? 'block' : 'none');
+    S.set(scan, 'top', '0px'); S.set(scan, 'translate', '0 ' + r2(y - 0.01 * H) + 'px');
+    S.set(scan, 'height', r2(0.02 * H) + 'px'); S.set(scan, 'width', W + 'px');
+    // Pixel grid: the OLED's 96 columns at first, refining to fine pixels, then gone.
+    var cs = 3 + (W / 96 - 3) * (1 - seg(op, 0.4, 0.95));
+    S.set(grid, 'display', 'block'); S.set(grid, 'width', W + 'px'); S.set(grid, 'height', r2(Hs) + 'px');
+    S.set(grid, 'backgroundSize', r2(cs) + 'px ' + r2(cs) + 'px');
+    S.set(grid, 'opacity', String(r2(1 - seg(op, 0.7, 0.97))));
+  }
+  // The model redraws on its own clock (sway, spin cadence): follow it while the transition is mid-way.
+  function onScreen(e) { if (e.detail === 'projects' && last && last[1] > 0 && last[1] < 1 && x.pg.classList.contains('tx-obj-on')) draw.apply(null, last); }
+  window.addEventListener('m3d:screen', onScreen);
   return {
     hide: [glass, lcd, grid, scan],
-    draw: function (S, op, W, H, k) {
-      // The page layer comes up as the screen's ink (the LCD covers it), so the OLED just blanks.
-      var on = String(r2(seg(op, 0, 0.12)));
-      S.set(x.pg, 'opacity', on);
-      S.set(glass, 'display', 'block'); S.set(glass, 'opacity', on);
-      var sw = seg(op, 0.14, 0.62), y = sw * H;
-      S.set(lcd, 'display', 'block');
-      S.set(lcd, 'clipPath', sw > 0 ? 'inset(' + r2(y) + 'px 0 0 0)' : '');
-      S.set(scan, 'display', sw > 0 && sw < 1 ? 'block' : 'none');
-      S.set(scan, 'top', r2(y - 0.01 * H) + 'px'); S.set(scan, 'height', r2(0.02 * H) + 'px'); S.set(scan, 'width', W + 'px');
-      // Pixel grid: the OLED's 96 columns at first, refining to fine pixels, then gone.
-      var cs = 3 + (W / 96 - 3) * (1 - seg(op, 0.4, 0.95));
-      S.set(grid, 'display', 'block');
-      S.set(grid, 'backgroundSize', r2(cs) + 'px ' + r2(cs) + 'px');
-      S.set(grid, 'opacity', String(r2(1 - seg(op, 0.7, 0.97))));
-    },
+    destroy: function () { window.removeEventListener('m3d:screen', onScreen); },
+    draw: draw,
   };
 }
 
@@ -149,7 +258,8 @@ function map(x) {
       if (coverClone) { coverClone.remove(); coverClone = null; }
       if (!coverClone && x.cover) { coverClone = inertClone(x.cover); coverClone.style.left = '0'; coverClone.style.top = '0'; coverBox.appendChild(coverClone); }
     },
-    draw: function (S, op, W, H, k) {
+    draw: function (S, op, W, H0, k) {
+      var H = x.Hs; // the sheet: exactly the panel (see objectTx)
       var hw = W / 2, hh = H / 2, P = r2(W * 1.8) + 'px';
       var s1 = seg(op, 0.03, 0.46), s2 = seg(op, 0.46, 0.9);
       var a = 180 * (1 - s1), b = -180 * (1 - s2);
@@ -195,82 +305,155 @@ function map(x) {
 }
 
 // ---------------------------------------------------------------- writing: a leaf of the book turns over
+// The book art is drawn in perspective, so nothing here is a rectangle: the two open pages are quads measured on the
+// art (book-shadow.webp, natural px; the page block out to the teal cover, the spine shared), turned into page px
+// from the art's own laid-out box every frame. Every layer is a projective map onto them: the page's right half is
+// printed on the art's right page, the turning leaf is a quad hinged on the spine whose front is the art's right page
+// itself (the art, mapped back through the same quad, so at rest it is the art pixel for pixel) and whose back is
+// the page's left half; it lands on the art's left page. Then the spread flattens out into the screen.
+var BOOK_R = [[345, 62.5], [520, 46], [432.5, 400], [266, 369]];
+var BOOK_L = [[169, 34], [345, 64], [272, 348], [72.5, 282.5]];
 function book(x) {
   var art = x.zp && x.zp.querySelector('img.sticker-art');
   var rig = div('tx-rig', x.pg);
-  var L = div('tx-hinge', rig), Lf = div('tx-face tx-art', L), Lb = div('tx-face', L);
+  var leaf = div('tx-leaf', rig), Lf = div('tx-face', leaf), Lb = div('tx-face', leaf);
+  var artBox = div('tx-art', Lf);
   var Lfs = div('tx-shade', Lf), Lbs = div('tx-shade', Lb);
-  var gutter = div('tx-gutter', rig);
-  var snapBox = div('tx-snapbox', Lb), snap = null;
-  if (art) Lf.style.backgroundImage = 'url("' + art.currentSrc + '")';
+  var mirror = div('tx-snapbox', Lb), snapBox = div('tx-snapbox', mirror), snap = null;
+  function setArt() { if (art) artBox.style.backgroundImage = 'url("' + (art.currentSrc || art.src) + '")'; }
+  setArt();
+  var lerp = function (p, q, t) { return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; };
   return {
     hide: [rig],
-    refresh: function () { if (snap) snap.remove(); snap = inertClone(x.zs); snapBox.appendChild(snap); if (art) Lf.style.backgroundImage = 'url("' + (art.currentSrc || art.src) + '")'; },
+    refresh: function () { if (snap) snap.remove(); snap = inertClone(x.zs); snapBox.appendChild(snap); setArt(); },
     draw: function (S, op, W, H, k) {
-      var hw = W / 2, P = r2(W * 1.8) + 'px';
-      var t = seg(op, 0.05, 0.7), b = -180 * t;
+      var hw = W / 2;
+      var t = seg(op, 0.05, 0.6), f = seg(op, 0.62, 0.97);
       S.set(rig, 'display', 'block');
       S.set(rig, 'width', W + 'px'); S.set(rig, 'height', H + 'px');
-      // The page's right half lies under the leaf; once the leaf lands on the left, the whole page is real.
-      S.set(x.zs, 'clipPath', t < 1 ? clipRect(hw, 0, W, H) : clipRect(0, 0, W, H));
-      S.set(L, 'display', t < 1 ? 'block' : 'none');
-      if (t < 1) {
-        S.set(L, 'left', hw + 'px'); S.set(L, 'width', hw + 'px'); S.set(L, 'height', H + 'px');
-        S.set(L, 'transformOrigin', '0 50%');
-        S.set(L, 'transform', 'perspective(' + P + ') rotateY(' + r2(b) + 'deg)');
-        // The leaf's front is the book art itself, cut out of the sticker exactly where it lies under the panel.
-        if (art) {
-          var ox = (art.offsetLeft - x.panel.offsetLeft) / k - hw, oy = (art.offsetTop - x.panel.offsetTop) / k;
-          S.set(Lf, 'backgroundSize', r2(art.offsetWidth / k) + 'px ' + r2(art.offsetHeight / k) + 'px');
-          S.set(Lf, 'backgroundPosition', r2(ox) + 'px ' + r2(oy) + 'px');
-        }
+      if (!art || !art.naturalWidth) { S.set(x.zs, 'clipPath', clipRect(0, 0, W, H)); S.set(leaf, 'display', 'none'); return; }
+      // Art px -> page px (the art and the panel share the sticker as offset parent).
+      var sx = art.offsetWidth / art.naturalWidth, sy = art.offsetHeight / art.naturalHeight;
+      var ox = art.offsetLeft - x.panel.offsetLeft, oy = art.offsetTop - x.panel.offsetTop;
+      var toPg = function (p) { return [(ox + p[0] * sx) / k, (oy + p[1] * sy) / k]; };
+      var R0 = BOOK_R.map(toPg), L0 = BOOK_L.map(toPg);
+      // The spread flattening into the screen: each page's quad eases to its half of the page box.
+      var rR = [[hw, 0], [W, 0], [W, H], [hw, H]], rL = [[0, 0], [hw, 0], [hw, H], [0, H]];
+      var R = R0.map(function (p, i) { return lerp(p, rR[i], f); }), L = L0.map(function (p, i) { return lerp(p, rL[i], f); });
+      // The page's right half, printed on the right-hand page (the whole page once it lies flat and the leaf is down).
+      var done = t >= 1 && f >= 1;
+      S.set(x.zs, 'transformOrigin', '0 0');
+      S.set(x.zs, 'transform', f >= 1 ? 'none' : css3(rect2q(hw, 0, hw, H, R)));
+      S.set(x.zs, 'clipPath', done ? clipRect(0, 0, W, H) : clipRect(hw, 0, W, H));
+      // The leaf: hinged on the spine (right page's inner edge -> left page's inner edge), its outer edge swinging
+      // over in an arc that lifts it off the paper; past upright its back (the page's left half) faces us.
+      S.set(leaf, 'display', done ? 'none' : 'block');
+      if (!done) {
+        // The leaf's outer edge at angle PI * t: its flat position X = cos (on the right page's own perspective
+        // map while X > 0, on the left page's past upright) plus its height sin, lifted off the paper square to the
+        // spine. Flat X runs on continuously across the spine, so the edge's path has no kink, and the quad stays a
+        // parallelogram-like strip that never folds through itself.
+        var c = Math.cos(PI * t), lift = Math.sin(PI * t);
+        var HR = sq2q(R), HLm = sq2q([L[1], L[0], L[3], L[2]]);
+        var at = function (M, u, v) { var w = M[6] * u + M[7] * v + M[8]; return [(M[0] * u + M[1] * v + M[2]) / w, (M[3] * u + M[4] * v + M[5]) / w]; };
+        var st = lerp(R[0], L[1], t), sb = lerp(R[3], L[2], t);
+        var dx = sb[0] - st[0], dy = sb[1] - st[1], dl = Math.hypot(dx, dy) || 1;
+        // Square to the spine, on the side away from the reader's hand (up the screen), a third of the page wide.
+        var nx = dy / dl, ny = -dx / dl;
+        if (ny > 0) { nx = -nx; ny = -ny; }
+        var pw = Math.hypot(R[1][0] - R[0][0], R[1][1] - R[0][1]) * 0.33 * lift;
+        // Flat points are measured from each page's own spine and carried onto the hinge as it moves across; near
+        // upright the two pages' maps are blended (both extend a little past the spine), so the path stays smooth.
+        var wl = ss(clamp((0.25 - c) / 0.5, 0, 1));
+        var flat = function (v, s0, rs, ls) {
+          var a = at(HR, c, v), b = at(HLm, -c, v);
+          return [s0[0] + (a[0] - rs[0]) * (1 - wl) + (b[0] - ls[0]) * wl, s0[1] + (a[1] - rs[1]) * (1 - wl) + (b[1] - ls[1]) * wl];
+        };
+        var ft = flat(0, st, R[0], L[1]), fb = flat(1, sb, R[3], L[2]);
+        var ot = [ft[0] + nx * pw, ft[1] + ny * pw];
+        var ob = [fb[0] + nx * pw, fb[1] + ny * pw];
+        var Q = [st, ot, ob, sb];
+        S.set(leaf, 'width', hw + 'px'); S.set(leaf, 'height', H + 'px');
+        S.set(leaf, 'transformOrigin', '0 0');
+        S.set(leaf, 'transform', css3(rect2q(0, 0, hw, H, Q)));
+        // Which side faces us: the quad's winding (it mirrors as the leaf passes upright).
+        var front = (ot[0] - st[0]) * (sb[1] - st[1]) - (ot[1] - st[1]) * (sb[0] - st[0]) > 0;
+        S.set(Lf, 'visibility', front ? 'visible' : 'hidden');
+        S.set(Lb, 'visibility', front ? 'hidden' : 'visible');
+        // Front: the art itself, laid out where it is in page px and mapped back off the right page into the leaf.
+        S.set(artBox, 'left', '0px'); S.set(artBox, 'top', '0px');
+        S.set(artBox, 'width', r2(art.offsetWidth / k) + 'px'); S.set(artBox, 'height', r2(art.offsetHeight / k) + 'px');
+        S.set(artBox, 'transformOrigin', '0 0');
+        S.set(artBox, 'transform', css3(mul3(inv3(rect2q(0, 0, hw, H, R0)), [1, 0, ox / k, 0, 1, oy / k, 0, 0, 1])));
+        // Back: the page's left half, mirrored (the leaf's box runs spine -> outer edge, the page's half outer -> spine).
+        S.set(mirror, 'width', hw + 'px'); S.set(mirror, 'height', H + 'px'); S.set(mirror, 'transform', 'scaleX(-1)');
         S.set(snapBox, 'width', W + 'px'); S.set(snapBox, 'height', H + 'px');
-        var sh = Math.abs(Math.sin(b * PI / 180));
+        var sh = Math.abs(lift);
         S.set(Lfs, 'opacity', String(r2(0.4 * sh))); S.set(Lbs, 'opacity', String(r2(0.5 * sh)));
       }
-      // The spine's shadow down the middle of the spread, fading as the page settles flat.
-      S.set(gutter, 'width', W + 'px'); S.set(gutter, 'height', H + 'px');
-      S.set(gutter, 'opacity', String(r2(seg(op, 0.05, 0.3) * (1 - seg(op, 0.72, 0.97)))));
     },
   };
 }
 
-// ---------------------------------------------------------------- timeline: a scroll rises out of the trophy
-function scroll(x) {
-  var rig = div('tx-rig', x.pg);
-  var rl = div('tx-roll', rig), rr = div('tx-roll', rig);
-  var et = div('tx-edge', rig), eb = div('tx-edge', rig);
+// ---------------------------------------------------------------- timeline: the trophy's engraved plaque
+// The cup carries an engraved plaque (Trophy.astro): a black plate in a silver bevel, and the panel is the plate.
+// Its engraving is the page itself: a silvered (grayscale) print of the Accomplishments page, cloned into the plate
+// at rest. Nothing appears: the camera pushes into the plaque until it fills the frame (the bevel and the cup slide
+// off past the edges), the real page takes the print's place pixel for pixel under the same metal light (curve,
+// halftone, a glint that travels across as the camera closes in), and then the metal lets go: the light fades and
+// the engraving takes on the page's real colours, gradually.
+function plaque(x) {
+  var engr = x.panel.querySelector('.trophy-engr'), sheenS = engr && engr.querySelector('.plaque-sheen');
+  var sheen = div('plaque-sheen', x.pg);
+  var print = null, made = 0;
+  function make() {
+    if (!engr) return;
+    var W = x.pg.offsetWidth, H = x.pg.offsetHeight, k = x.panel.offsetWidth / W;
+    if (!W || !H) return;
+    if (print) print.remove();
+    // A page-shaped wrapper (.zpage: the page's own rules, e.g. its HUD padding) at the page's size, scaled to the plate.
+    print = document.createElement('div');
+    print.className = 'zpage';
+    print.setAttribute('aria-hidden', 'true');
+    print.inert = true;
+    print.style.cssText = 'width:' + W + 'px;height:' + H + 'px;transform:scale(' + k + ');content-visibility:visible;pointer-events:none';
+    print.appendChild(inertClone(x.zs));
+    engr.insertBefore(print, sheenS);
+    engr.classList.add('is-print');
+    made = W + 'x' + H;
+  }
+  // The print is made once the page has its real size (the camera lays it out), and again if the screen changes.
+  function later() { if (x.pg.offsetWidth + 'x' + x.pg.offsetHeight !== made) make(); }
+  var rz = 0;
+  function onResize() { clearTimeout(rz); rz = setTimeout(later, 300); }
+  window.addEventListener('resize', onResize);
+  if (document.readyState === 'complete') setTimeout(later, 0); else window.addEventListener('load', function () { setTimeout(later, 0); });
   return {
-    hide: [rig],
+    hide: [sheen],
+    refresh: later,
+    destroy: function () { window.removeEventListener('resize', onResize); if (print) print.remove(); print = null; if (engr) engr.classList.remove('is-print'); },
     draw: function (S, op, W, H, k) {
-      var hs = 0.2 * H, cy = H / 2;
-      var r0 = seg(op, 0, 0.12), u1 = seg(op, 0.1, 0.5), u2 = seg(op, 0.5, 0.93);
-      var rise = (1 - r0) * 0.22 * H;
-      var xw = (W / 2) * u1, x0 = W / 2 - xw, x1 = W / 2 + xw;
-      var y0 = (cy - hs / 2) * (1 - u2) + rise, y1 = H - (H - cy - hs / 2) * (1 - u2) + rise;
-      S.set(rig, 'display', 'block');
-      S.set(rig, 'width', W + 'px'); S.set(rig, 'height', H + 'px');
-      S.set(x.zs, 'clipPath', clipRect(x0, y0, x1, y1));
-      // The two rolls: one at each end of the ribbon, thinning out as the paper runs out.
-      var d = 0.06 * W * Math.pow(1 - u1, 0.7) * r0, rh = hs * 1.14;
-      [[rl, x0], [rr, x1]].forEach(function (p) {
-        S.set(p[0], 'display', d > 0.5 ? 'block' : 'none');
-        S.set(p[0], 'width', r2(d) + 'px'); S.set(p[0], 'height', r2(rh) + 'px');
-        S.set(p[0], 'left', r2(p[1] - d / 2) + 'px'); S.set(p[0], 'top', r2(cy - rh / 2 + rise) + 'px');
-      });
-      // Lime edges and fold shading along the ribbon's top and bottom, gone once it has opened out.
-      var eo = String(r2(seg(op, 0.06, 0.16) * (1 - u2)));
-      [[et, y0, 'to bottom'], [eb, y1 - 0.08 * H, 'to top']].forEach(function (p) {
-        S.set(p[0], 'display', 'block');
-        S.set(p[0], 'left', r2(x0) + 'px'); S.set(p[0], 'width', r2(x1 - x0) + 'px');
-        S.set(p[0], 'top', r2(p[1]) + 'px'); S.set(p[0], 'height', r2(0.08 * H) + 'px');
-        S.set(p[0], 'opacity', eo);
-      });
+      // The plate in page px: as wide as the page, as tall as the panel (a taller page opens out below at the end).
+      var Hp = boxH(x.panel) / k;
+      var c = seg(op, 0.3, 0.96);
+      S.set(x.zs, 'filter', c < 1 ? 'grayscale(' + r2(1 - c) + ') contrast(' + r2(1 + 0.1 * (1 - c)) + ')' : '');
+      if (H > Hp) S.set(x.zs, 'clipPath', clipRect(0, 0, W, Hp + (H - Hp) * seg(op, 0.75, 1)));
+      S.set(sheen, 'display', 'block');
+      S.set(sheen, 'width', W + 'px'); S.set(sheen, 'height', r2(Hp) + 'px');
+      S.set(sheen, 'opacity', String(r2(1 - c)));
+      // The glint travels across the plate as the camera closes in (at rest it sits where the static one does).
+      S.set(sheen, 'backgroundPosition', r2(100 * seg(op, 0, 0.7)) + '% 0, 0 0, 0 0');
     },
   };
 }
 
 // ---------------------------------------------------------------- photos: the top photo flies into the album
+// The lifted photo starts as exactly the stack's top photo: the panel's own window (panel px / k, so it is the
+// window at any viewport shape, not the page's box) showing the same picture the same way. It is one image, the
+// album's own file, cover-fitted: the cover is a centred 16:10 cover crop of that file, so at the start the
+// pixels match, and as the box's shape and the focus point ease to the album's polaroid window the crop changes
+// continuously (no second image swapped in). The stack's cover crop sits under it until the full file has loaded.
+// The album page grows out of the window: it is clipped to the window, then opens to the full screen.
 function photos(x) {
   var rig = div('tx-rig', x.pg);
   var fly = div('tx-fly', rig), flyA = div('tx-flyimg', fly), flyB = div('tx-flyimg', fly);
@@ -281,12 +464,14 @@ function photos(x) {
     pols = Array.prototype.slice.call(x.zs.querySelectorAll('.pol'));
     target = pols.filter(function (p) { var i = p.querySelector('img'); return i && /trail-overlook/.test(i.currentSrc || i.src); })[0] || pols[3] || pols[0] || null;
     var win = target && target.querySelector('.pol-win');
-    var r = win && offsetIn(win, x.pg);
+    var r = win && quadIn(win, x.pg);
     if (!r) { meas = null; return; }
     var im = win.querySelector('img');
-    flyB.style.backgroundImage = im ? 'url("' + (im.currentSrc || im.src) + '")' : 'none';
-    flyB.style.backgroundPosition = getComputedStyle(im || win).objectPosition || '50% 50%';
-    meas = { win: win, r: r, items: pols.map(function (p) { return offsetIn(p, x.pg); }) };
+    if (im && im.loading === 'lazy') im.loading = 'eager';
+    var src = im ? (im.currentSrc || im.src) : '';
+    if (src) { var pre = new Image(); pre.onload = function () { flyB.style.backgroundImage = 'url("' + src + '")'; }; pre.src = src; if (pre.complete && pre.naturalWidth) flyB.style.backgroundImage = 'url("' + src + '")'; }
+    var fp = (getComputedStyle(im || win).objectPosition || '50% 50%').split(' ').map(parseFloat);
+    meas = { win: win, r: r, fp: [isNaN(fp[0]) ? 50 : fp[0], isNaN(fp[1]) ? 50 : fp[1]], items: pols.map(function (p) { return offsetIn(p, x.pg); }) };
   }
   return {
     hide: [rig],
@@ -297,19 +482,27 @@ function photos(x) {
       S.set(rig, 'display', 'block');
       S.set(rig, 'width', W + 'px'); S.set(rig, 'height', H + 'px');
       if (!meas) return;
+      // The panel's window in page px: as wide as the page, as tall as the panel (the page may be taller or shorter).
+      var Hp = boxH(x.panel) / k;
+      // It lands on the polaroid's window as it really lies in the album, tilt included.
       var q = seg(op, 0.12, 0.84), R = meas.r;
-      // The lifted photo: from the whole panel (the stack's top photo) to its own polaroid's window.
-      var fx = R.x * q, fy = R.y * q, fw = W + (R.w - W) * q, fh = H + (R.h - H) * q;
+      var fw = W + (R.w - W) * q, fh = Hp + (R.h - Hp) * q;
+      var fcx = W / 2 + (R.cx - W / 2) * q, fcy = Hp / 2 + (R.cy - Hp / 2) * q;
       var bump = Math.sin(PI * q);
       S.set(fly, 'display', op < 0.97 ? 'block' : 'none');
-      S.set(fly, 'left', r2(fx) + 'px'); S.set(fly, 'top', r2(fy) + 'px');
+      S.set(fly, 'left', r2(fcx - fw / 2) + 'px'); S.set(fly, 'top', r2(fcy - fh / 2) + 'px');
       S.set(fly, 'width', r2(fw) + 'px'); S.set(fly, 'height', r2(fh) + 'px');
-      S.set(fly, 'rotate', r2(-5 * bump) + 'deg');
+      S.set(fly, 'rotate', r2(R.a * q - 5 * bump) + 'deg');
       S.set(fly, 'boxShadow', '0 ' + r2(40 * bump) + 'px ' + r2(90 * bump) + 'px rgba(0,0,0,' + r2(0.55 * bump) + ')');
       S.set(fly, 'opacity', String(r2(1 - seg(op, 0.86, 0.96))));
-      // Same photo, the album's own crop: swapped in mid-flight.
-      S.set(flyB, 'opacity', String(r2(seg(op, 0.3, 0.6))));
+      var pos = r2(50 + (meas.fp[0] - 50) * q) + '% ' + r2(50 + (meas.fp[1] - 50) * q) + '%';
+      S.set(flyA, 'backgroundPosition', pos); S.set(flyB, 'backgroundPosition', pos);
       S.set(meas.win, 'visibility', op < 0.86 ? 'hidden' : '');
+      // The album page: inside the window at first, opening out to the whole screen; the panel's surface under a
+      // shorter page is the page's own paper.
+      var g = seg(op, 0.2, 0.9), ph = Hp + (H - Hp) * g;
+      S.set(x.zs, 'clipPath', clipRect(0, 0, W, Math.min(H, ph)));
+      S.set(x.panel, 'backgroundColor', 'var(--bg-2)');
       // The rest of the stack fans out from under it to their slots.
       var cx = W / 2, cy = H / 2;
       pols.forEach(function (p, i) {
@@ -350,7 +543,8 @@ function note(x) {
     refresh: function () {
       if (clone) clone.remove(); if (x.cover) { clone = inertClone(x.cover); clone.style.cssText = 'position:absolute;left:0;top:0;width:' + x.cover.offsetWidth + 'px;height:' + x.cover.offsetHeight + 'px;display:flex;flex-direction:column;gap:6px'; skinBox.appendChild(clone); }
     },
-    draw: function (S, op, W, H, k) {
+    draw: function (S, op, W, H0, k) {
+      var H = x.Hs; // the sheet: exactly the panel (see objectTx)
       var p = seg(op, 0.02, 0.9), d = (W + H) * (1 - p);
       var rect = [[0, 0], [W, 0], [W, H], [0, H]];
       var keep = clipHalf(rect, d);
@@ -417,7 +611,8 @@ function envelope(x) {
     refresh: function () {
       if (clone) clone.remove(); if (x.cover) { clone = inertClone(x.cover); clone.style.cssText = 'position:absolute;left:0;top:0;width:' + x.cover.offsetWidth + 'px;height:' + x.cover.offsetHeight + 'px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--accent-ink)'; words.appendChild(clone); }
     },
-    draw: function (S, op, W, H, k) {
+    draw: function (S, op, W, H0, k) {
+      var H = x.Hs; // the sheet: exactly the panel (see objectTx)
       var P = r2(W * 1.8) + 'px';
       var lines0 = seg(op, 0, 0.14), open = seg(op, 0.1, 0.4), rise = seg(op, 0.36, 0.66), land = seg(op, 0.62, 0.98);
       var drop = seg(op, 0.6, 0.95);
@@ -450,7 +645,7 @@ function envelope(x) {
   };
 }
 
-var BUILD = { projects: tama, map: map, writing: book, timeline: scroll, photos: photos, guestbook: note, contact: envelope };
+var BUILD = { projects: tama, map: map, writing: book, timeline: plaque, photos: photos, guestbook: note, contact: envelope };
 
 // One object transition per page. Returns { page(op, w, h, cover), destroy() }.
 export function objectTx(key, pg, cover) {
@@ -477,11 +672,18 @@ export function objectTx(key, pg, cover) {
       prev = op;
       if (!pg.classList.contains('tx-obj-on')) pg.classList.add('tx-obj-on');
       var k = x.panel.offsetWidth / W;
+      // The page is laid out at the screen's shape and scaled to the panel's width, so unless the screen is 16:10 it
+      // is shorter or taller than the panel (the piece's art). Hs: the sheet the builders draw on, exactly the
+      // panel; a taller page opens out below it only at the very end (a shorter one is extended with its own paper).
+      var Hp = boxH(x.panel) / k;
+      x.Hs = H > Hp ? Hp + (H - Hp) * seg(op, 0.85, 1) : Hp;
       S.set(pg, 'opacity', '1');
-      S.set(x.zs, 'clipPath', clipRect(0, 0, W, H));
+      S.set(x.zs, 'minHeight', x.Hs > H ? r2(x.Hs) + 'px' : '');
+      S.set(x.zs, 'clipPath', clipRect(0, 0, W, x.Hs));
       b.draw(S, op, W, H, k);
     },
     destroy: function () {
+      if (b.destroy) b.destroy();
       rest(0);
       pg.style.opacity = '';
       var all = pg.querySelectorAll('.tx-o');

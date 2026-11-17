@@ -72,7 +72,8 @@ export function initZoomCamera() {
       p.px = p.cx + ox * c - oy * s;
       p.py = p.cy + ox * s + oy * c;
       var pg = pages[p.key];
-      if (pg) { pg.style.width = vw + 'px'; pg.style.height = stageH + 'px'; pg.style.transform = 'scale(' + f(p.pw / vw) + ')'; }
+      // Full precision: at 4 decimals a 50 px panel's page came out ~1 px narrower than the screen when landed.
+      if (pg) { pg.style.width = vw + 'px'; pg.style.height = stageH + 'px'; pg.style.transform = 'scale(' + (p.pw / vw) + ')'; }
     });
   }
 

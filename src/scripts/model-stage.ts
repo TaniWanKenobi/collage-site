@@ -13,7 +13,7 @@
 // Look: "cel + ink" (src/scripts/toon.js): the models carry baked crease lines, AO and palette colours
 // (scripts/models/stylize-bake.mjs), and two tiny shaders with their own lighting draw them. No lights, no
 // environment map, one draw per model plus one for its lines and one for its contact shadow.
-import { WebGLRenderer, Scene, PerspectiveCamera, Box3, Vector3, Sphere, SRGBColorSpace, MathUtils, Group, type Object3D } from 'three';
+import { WebGLRenderer, Scene, PerspectiveCamera, Box3, Vector3, Sphere, SRGBColorSpace, MathUtils, Group, Matrix4, type Object3D, type Mesh } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -342,6 +342,18 @@ function tick() {
     // Ink thins out on small slots so it never turns into hatching (a 1 px line is a bigger share of a small model).
     setLineFade(Math.min(1, Math.max(0.45, (Math.min(w, h) - 120) / 360)));
     renderer.render(s.scene, s.camera);
+    // A morphing slot publishes where its screen is in this very frame: the matrix from the screen mesh's own
+    // plane to clip space, and the slot's CSS size. The object transition (zoom-tx-object.js, tama) maps its glass
+    // and the page through it, so they sit on the drawn OLED at every zoom, mid-turn and mid-sway included.
+    if (mk && s.pivot) {
+      const scr = s.pivot.getObjectByName('tama-screen') as Mesh | undefined;
+      if (scr) {
+        const g = (scr.geometry as unknown as { parameters: { width: number; height: number } }).parameters;
+        const M = new Matrix4().multiplyMatrices(s.camera.projectionMatrix, s.camera.matrixWorldInverse).multiply(scr.matrixWorld);
+        (s.el as HTMLElement & { __screen?: unknown }).__screen = { m: M.elements.slice(), cw, ch: s.el.offsetHeight, w: g.width, h: g.height };
+        window.dispatchEvent(new CustomEvent('m3d:screen', { detail: mk }));
+      }
+    }
     if (back) { s.camera.position.copy(back); s.camera.lookAt(s.controls.target); } // the orbit controls own the camera
     const ctx = s.ctx, src = renderer.domElement;
     ctx.clearRect(0, 0, cwPx, chPx);
