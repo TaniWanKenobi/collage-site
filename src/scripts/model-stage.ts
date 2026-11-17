@@ -35,6 +35,8 @@ interface Slot {
   hovFrom: number; hovTo: number; hovAt: number;
   // A colour theme changed: draw once even if the slot is asleep or between spin frames.
   repaint?: boolean;
+  // data-morph: how far the model was turned square to the camera in its last draw (0..1).
+  mDrawn?: number;
 }
 
 // World slots (collage objects): the soft drop shadow is drawn into the 2D canvas with the model, not a CSS
@@ -91,15 +93,26 @@ const camMoving = () => now() - camAt < REST_MS;
 // The camera marks the frame where it stops for good (still: the end of a flight, or the scroll smoothing's final
 // snap). Then the sharp redraw runs at once instead of REST_MS later. Nothing heavy is drawn while the camera still
 // moves, and the world's own repaint (180 ms after its last frame) lands on a different frame.
+// A model morphing into its page (data-morph) is drawn right here, inside the camera's own frame and from the camera
+// it has just published, so the object transition's layers (zoom-tx-object.js tama, which follow every draw through
+// the "m3d:screen" event) and the drawn model always show the same pose in the same frame. Drawn from its own
+// animation frame instead, it ran before the camera's and showed the pose of the frame before.
+let syncing = false;
+const morphing = (s: Slot) => !!s.el.dataset.morph && (morphOf(s) > 0 || (s.mDrawn ?? 0) > 0);
 function onCam() {
-  if (cam()?.still) {
-    if (camMoving()) { camAt = now() - REST_MS; clearTimeout(restTimer); kick(); }
-    return;
+  const still = !!cam()?.still;
+  if (still) {
+    if (camMoving()) { camAt = now() - REST_MS; clearTimeout(restTimer); }
+  } else {
+    camAt = now();
+    clearTimeout(restTimer);
+    restTimer = window.setTimeout(kick, REST_MS + 10);
   }
-  camAt = now();
-  clearTimeout(restTimer);
-  restTimer = window.setTimeout(kick, REST_MS + 10);
-  kick();
+  if (slots.some((s) => s.ready && morphing(s))) {
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    syncing = true;
+    try { tick(); } finally { syncing = false; }
+  } else kick();
 }
 
 function init(): boolean {
@@ -176,6 +189,7 @@ export function addSlots(els: HTMLElement[]) {
       el.addEventListener('pointerleave', () => hov(0));
     }
     slots.push(s);
+    if (el.dataset.morph) (el as HTMLElement & { __pose?: () => unknown }).__pose = () => poseNow(s);
     if (kind !== 'world') io.observe(el);
     // Collage objects: fetch and decode now, not on the next frame (their .glb is usually preloaded already).
     if (kind === 'world') { wireClick(s); request(s); }
@@ -241,7 +255,10 @@ function view(s: Slot): number {
   const c = cam();
   if (s.kind === 'world') {
     if (!c || !s.wr) return 0;
-    if (c.open || !onScreen(s.wr, c)) return 0;
+    // A page covering the world stops the slot, except a model still turning into that page: it finishes its turn
+    // (one more draw at the full morph), so the layers on its screen never sit on a pose from an earlier frame.
+    if (c.open && !(s.el.dataset.morph && c.key === s.el.dataset.morph && (s.mDrawn ?? 0) < 1)) return 0;
+    if (!onScreen(s.wr, c)) return 0;
     return c.s;
   }
   if (!s.inView) return 0;
@@ -252,6 +269,47 @@ function view(s: Slot): number {
     return w ? s.el.getBoundingClientRect().width / w : 0;
   }
   return 1;
+}
+
+// data-morph: how far the model has turned square to the camera (0..1) for the zoom camera as it is now.
+function morphOf(s: Slot): number {
+  const cm = cam(), mk = s.el.dataset.morph;
+  const mp = mk && cm && cm.key === mk ? Math.min(1, (cm.prog ?? 0) / 0.6) : 0;
+  return mp * mp * (3 - 2 * mp);
+}
+// Swing the camera m of the way square onto the screen mesh. Returns the orbit camera's own position to restore after
+// the draw (the orbit controls own the camera), or null if it did not move.
+function aim(s: Slot, m: number): Vector3 | null {
+  if (!(m > 0) || !s.pivot) return null;
+  const scr = s.pivot.getObjectByName('tama-screen');
+  if (!scr) return null;
+  s.pivot.updateMatrixWorld();
+  const f = scr.getWorldPosition(new Vector3());
+  const back = s.camera.position.clone();
+  const front = new Vector3(f.x, f.y, f.z + back.length());
+  s.camera.position.lerpVectors(back, front, m);
+  s.camera.lookAt(f.multiplyScalar(m));
+  return back;
+}
+// Where the screen mesh is, for the camera as it is set now: the matrix from the screen's own plane to clip space, the
+// slot's CSS size and the screen's size (zoom-tx-object.js tama maps its layers through it).
+function screenOf(s: Slot) {
+  const scr = s.pivot?.getObjectByName('tama-screen') as Mesh | undefined;
+  if (!scr) return null;
+  s.pivot!.updateMatrixWorld();
+  s.camera.updateMatrixWorld();
+  const g = (scr.geometry as unknown as { parameters: { width: number; height: number } }).parameters;
+  const M = new Matrix4().multiplyMatrices(s.camera.projectionMatrix, s.camera.matrixWorldInverse).multiply(scr.matrixWorld);
+  return { m: M.elements.slice(), cw: s.el.offsetWidth, ch: s.el.offsetHeight, w: g.width, h: g.height };
+}
+// For the alignment check (scripts/check-tx-align.mjs): the screen as the model's pose is right now (the zoom camera's
+// current progress), computed without drawing, to compare with what the layers show in the same frame.
+function poseNow(s: Slot) {
+  if (!s.pivot) return null;
+  const back = aim(s, morphOf(s));
+  const sc = screenOf(s);
+  if (back) { s.camera.position.copy(back); s.camera.lookAt(s.controls.target); s.camera.updateMatrixWorld(); }
+  return sc;
 }
 
 function kick() { if (!raf) raf = requestAnimationFrame(tick); }
@@ -283,12 +341,15 @@ function tick() {
     // Camera in motion (scroll or fly-to): no WebGL work at all, the slot keeps its last frame and CSS scales it.
     // On a weak integrated GPU the spin was what made scrolling stutter. Exceptions: a drag, and the model the
     // zoom is heading into when it morphs to face the camera (data-morph), which must turn with the zoom.
-    const cmv = cam(), morphing = !!s.el.dataset.morph && !!cmv && cmv.key === s.el.dataset.morph && (cmv.prog ?? 0) > 0;
-    if (moving && s.drawn && !s.dragging && !morphing) continue;
+    const morph = morphing(s);
+    if (moving && s.drawn && !s.dragging && !morph) continue;
+    // The morphing model, while the camera moves, draws only in the camera's frame (onCam), and always does there.
+    if (morph && moving && !syncing && s.drawn && !s.dragging) continue;
+    const forced = morph && syncing;
     // Camera in motion: the models keep spinning, but at their current canvas size (CSS scales it), so a zoom
     // never reallocates canvases mid-flight. They pick up the sharp size for the new zoom once the camera rests.
     // A drag redraws every frame when a draw is cheap, and leaves frames free in between when it is not.
-    if (s.drawn && !s.repaint && (user ? t - s.drawn < Math.min(s.cost * 1.5, 100) - 2 : !spinDue)) continue;
+    if (!forced && s.drawn && !s.repaint && (user ? t - s.drawn < Math.min(s.cost * 1.5, 100) - 2 : !spinDue)) continue;
     const cw = s.el.offsetWidth, ch = s.el.offsetHeight;
     if (!cw || !ch) continue;
     if (!s.drawn && !s.el.classList.contains('is-live') && firsts++) continue;
@@ -320,22 +381,10 @@ function tick() {
     s.controls.update(s.drawn ? Math.min(t - s.drawn, 250) / 1000 : 0);
     // data-morph: when the zoom heads into this piece, the model stops swaying and the camera swings square onto
     // its screen, so the section page can fade in exactly over it (the page sits on a flat panel over the screen).
-    const cm = cam(), mk = s.el.dataset.morph;
-    const mp = mk && cm && cm.key === mk ? Math.min(1, (cm.prog ?? 0) / 0.6) : 0, m = mp * mp * (3 - 2 * mp);
+    const mk = s.el.dataset.morph, m = morphOf(s);
     if (s.sway && s.pivot) s.pivot.rotation.y = Math.sin(t / 1900) * 0.2 * (1 - m);
-    let back: Vector3 | null = null;
-    if (m > 0 && s.pivot) {
-      const scr = s.pivot.getObjectByName('tama-screen');
-      if (scr) {
-        s.pivot.updateMatrixWorld();
-        const f = scr.getWorldPosition(new Vector3());
-        back = s.camera.position.clone();
-        const front = new Vector3(f.x, f.y, f.z + back.length());
-        s.camera.position.lerpVectors(back, front, m);
-        s.camera.lookAt(f.multiplyScalar(m));
-      }
-    }
-    s.drawn = t; s.w = w; s.h = h; s.repaint = false;
+    const back = aim(s, m);
+    s.drawn = t; s.w = w; s.h = h; s.repaint = false; s.mDrawn = m;
     renderer.setViewport(0, 0, w, h);
     renderer.setScissor(0, 0, w, h);
     renderer.clear();
@@ -346,11 +395,9 @@ function tick() {
     // plane to clip space, and the slot's CSS size. The object transition (zoom-tx-object.js, tama) maps its glass
     // and the page through it, so they sit on the drawn OLED at every zoom, mid-turn and mid-sway included.
     if (mk && s.pivot) {
-      const scr = s.pivot.getObjectByName('tama-screen') as Mesh | undefined;
-      if (scr) {
-        const g = (scr.geometry as unknown as { parameters: { width: number; height: number } }).parameters;
-        const M = new Matrix4().multiplyMatrices(s.camera.projectionMatrix, s.camera.matrixWorldInverse).multiply(scr.matrixWorld);
-        (s.el as HTMLElement & { __screen?: unknown }).__screen = { m: M.elements.slice(), cw, ch: s.el.offsetHeight, w: g.width, h: g.height };
+      const sc = screenOf(s);
+      if (sc) {
+        (s.el as HTMLElement & { __screen?: unknown }).__screen = sc;
         window.dispatchEvent(new CustomEvent('m3d:screen', { detail: mk }));
       }
     }

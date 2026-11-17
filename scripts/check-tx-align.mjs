@@ -10,16 +10,23 @@
 //   jump   - follows each layer's corners in the piece's own frame (screen px, relative to the panel) and flags a
 //            step whose movement differs from the previous step's by more than 2 px (a second difference, so steady
 //            fast motion is fine but anything that suddenly snaps, resizes or appears offset is caught).
+//   pose   - the Tamagotchi only: the OLED is also computed from the model's CURRENT pose (model-stage.ts el.__pose(),
+//            the camera morph for the zoom camera as it is in this frame), not only from the matrix of its last draw, so
+//            a cover a frame behind the model is caught. The projects runs keep the mouse over the model's body (its
+//            hover lift used to move the model off its layers).
+//   fast   - the Tamagotchi only, scroll smoothing on: big scroll steps with no settle wait, each measured on the
+//            very next frame (after every animation-frame callback of it), against the current pose.
+// Screen sizes are WxH or WxH@dpr (device pixel ratio); the defaults cover 125% and 150% Windows laptops.
 // Prints a table per screen size; exits 1 on any drift > 1 px or any jump > 2 px.
 // Needs the dev server (npm run dev -- --port 4322) and agent-browser on PATH. No npm dependencies.
-//   node scripts/check-tx-align.mjs [--url http://localhost:4322/collage-site/] [--sizes 1440x900,1920x1080]
+//   node scripts/check-tx-align.mjs [--url http://localhost:4322/collage-site/] [--sizes 1440x900,1536x864@1.25]
 //                                   [--pieces projects,writing] [--session txalign]
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const URL0 = arg('--url', 'http://localhost:4322/collage-site/');
-const SIZES = arg('--sizes', '1440x900,1920x1080').split(',').map((s) => s.split('x').map(Number));
+const SIZES = arg('--sizes', '1440x900,1920x1080,1536x864@1.25,1366x768,1280x720,1536x864@1.5').split(',').map((s) => { const [wh, d] = s.split('@'); const [w, h] = wh.split('x').map(Number); return [w, h, Number(d || 1)]; });
 const SESSION = arg('--session', 'txalign');
 const PIECES = arg('--pieces', 'projects,timeline,photos,writing,map,guestbook,contact').split(',');
 const DRIFT = 1, JUMP = 2;
@@ -43,7 +50,7 @@ const evalJs = (js) => {
 
 // Runs in the page: one piece, one direction. Returns per-layer max drift / jump.
 const PAGE = (C, key, dir) => `(async () => {
-  const C = ${JSON.stringify(C)}, KEY = ${JSON.stringify(key)}, DIR = ${JSON.stringify(dir)};
+  const C = ${JSON.stringify(C)}, KEY = ${JSON.stringify(key)}, DIR = ${JSON.stringify(dir.replace('-fast', ''))}, FAST = ${JSON.stringify(dir.endsWith('-fast'))};
   const ORDER = ['projects', 'timeline', 'photos', 'writing', 'map', 'guestbook', 'contact'];
   const Z0 = 0.3, Z1 = 0.985; // the object variant's op window over the zoom (zoom-tx.js VARIANTS.object.z)
   const raf = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -94,18 +101,24 @@ const PAGE = (C, key, dir) => `(async () => {
     const pan = affine(panel), pw = panel.offsetWidth, ph = hgt(panel), panRect = [pan(0, 0), pan(pw, 0), pan(pw, ph), pan(0, ph)];
     const q = (sel) => pg.querySelector(sel);
     if (KEY === 'projects') {
-      const slot = document.querySelector('#zm-world .m3d--world[data-morph="projects"]'), P = slot && slot.__screen;
+      const slot = document.querySelector('#zm-world .m3d--world[data-morph="projects"]');
       const glass = panel.querySelector(':scope > .tx-glass');
+      // Two references: the matrix the model last drew with (P), and its pose for this very frame (N, tagged @pose).
+      const P = slot && slot.__screen, N = slot && slot.__pose ? slot.__pose() : null;
       if (P && glass) {
+        // affine(slot) probes the slot itself, so its hover lift (translate) and any other transform are included.
         const sa = affine(slot), R = C.RECESS;
-        const proj = (u, v, lz) => {
-          const m = P.m, lx = u * P.w / 2, ly = v * P.h / 2;
+        const at = (S) => (u, v, lz) => {
+          const m = S.m, lx = u * S.w / 2, ly = v * S.h / 2;
           const cx = m[0] * lx + m[4] * ly + m[8] * lz + m[12], cy = m[1] * lx + m[5] * ly + m[9] * lz + m[13], cw = m[3] * lx + m[7] * ly + m[11] * lz + m[15];
-          return sa((cx / cw + 1) / 2 * P.cw, (1 - cy / cw) / 2 * P.ch);
+          return sa((cx / cw + 1) / 2 * S.cw, (1 - cy / cw) / 2 * S.ch);
         };
-        L.push({ name: 'glass', el: glass, size: [100, 100], target: () => [proj(-R.l, R.t, R.z), proj(R.r, R.t, R.z), proj(R.r, -R.b, R.z), proj(-R.l, -R.b, R.z)] });
-        const pv = (P.w / 1.6) / P.h;
-        L.push({ name: 'page', el: zs, size: [W, Hh], target: (o) => o <= 0.5 ? [proj(-1, pv, 0), proj(1, pv, 0), proj(1, -pv, 0), proj(-1, -pv, 0)] : null });
+        const refs = (FAST ? [] : [['', P]]).concat(N ? [['@pose', N]] : []);
+        for (const [tag, S] of refs) {
+          const proj = at(S), pv = (S.w / 1.6) / S.h;
+          L.push({ name: 'glass' + tag, el: glass, size: [100, 100], target: () => [proj(-R.l, R.t, R.z), proj(R.r, R.t, R.z), proj(R.r, -R.b, R.z), proj(-R.l, -R.b, R.z)] });
+          L.push({ name: 'page' + tag, el: zs, size: [W, Hh], target: (o) => o <= 0.5 ? [proj(-1, pv, 0), proj(1, pv, 0), proj(1, -pv, 0), proj(-1, -pv, 0)] : null });
+        }
       }
     } else if (KEY === 'timeline') {
       const engr = panel.querySelector('.trophy-engr'), ea = affine(engr), ew = engr.offsetWidth, eh = hgt(engr);
@@ -146,16 +159,23 @@ const PAGE = (C, key, dir) => `(async () => {
 
   // Scroll positions: the zoom-in (u 0.08..0.36) or the zoom-out (u 0.64..0.92) of segment i, in small steps.
   // One scroll pixel per step (fractional steps would round to repeated positions and read as stalls).
+  // Fast: big steps (a hard wheel flick), about 2% of the segment each, with no wait for the camera to catch up.
   const ys = [], ya = Math.round(top0 + (i + (DIR === 'entry' ? 0.08 : 0.64)) * H * 1.6), yb = Math.round(top0 + (i + (DIR === 'entry' ? 0.36 : 0.92)) * H * 1.6);
-  for (let y = ya; y <= yb; y++) ys.push(y);
+  const stepPx = FAST ? Math.max(8, Math.round(0.02 * H * 1.6)) : 1;
+  for (let y = ya; y <= yb; y += stepPx) ys.push(y);
   const res = {}, hist = {};
   let frames = 0, opMin = 1, opMax = 0;
   for (const y of ys) {
     scrollTo({ top: y, behavior: 'instant' });
-    // Wait until the camera has drawn this scroll position (a skipped frame would read as a stall, then a jump).
-    const want = (scrollY - top0) / (H * 1.6);
-    for (let n = 0; n < 12; n++) { await raf(); const c = window.__zoomCam; if (c && Math.abs(c.p - want) < 1e-6) break; }
-    await raf();
+    if (FAST) {
+      // The very next frame, measured once every animation-frame callback of it has run (the camera's and the model's).
+      await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+    } else {
+      // Wait until the camera has drawn this scroll position (a skipped frame would read as a stall, then a jump).
+      const want = (scrollY - top0) / (H * 1.6);
+      for (let n = 0; n < 12; n++) { await raf(); const c = window.__zoomCam; if (c && Math.abs(c.p - want) < 1e-6) break; }
+      await raf();
+    }
     // The page's progress as the camera has it (its zoom, log scale, is published as prog).
     const cam = window.__zoomCam, z = cam && cam.key === KEY ? cam.prog : 0;
     const op = clamp((z - Z0) / (Z1 - Z0), 0, 1);
@@ -173,7 +193,8 @@ const PAGE = (C, key, dir) => `(async () => {
       const r = res[l.name] || (res[l.name] = { drift: 0, driftOp: null, checked: 0, jump: 0, jumpOp: null, jumpStep: 0 });
       if (!shown(l.el)) { hist[l.name] = null; continue; }
       const sz = l.size || [l.el.offsetWidth, hgt(l.el)];
-      const c = l.half ? [pt(l.el, sz[0] / 2, 0), pt(l.el, sz[0], 0), pt(l.el, sz[0], sz[1]), pt(l.el, sz[0] / 2, sz[1])] : corners(l.el, sz[0], sz[1]);
+      const b = l.box || (l.half ? [sz[0] / 2, 0, sz[0], sz[1]] : [0, 0, sz[0], sz[1]]);
+      const c = [pt(l.el, b[0], b[1]), pt(l.el, b[2], b[1]), pt(l.el, b[2], b[3]), pt(l.el, b[0], b[3])];
       const tg = l.target && l.target(op);
       if (tg) {
         r.checked++;
@@ -182,7 +203,7 @@ const PAGE = (C, key, dir) => `(async () => {
       }
       // Jumps: second difference of the corners in the piece's frame.
       const loc = c.map(inv), h = hist[l.name];
-      if (h && h.prev) {
+      if (h && h.prev && !FAST) {
         const j = s * Math.max(...loc.map((p, n) => Math.hypot(p[0] - 2 * h.cur[n][0] + h.prev[n][0], p[1] - 2 * h.cur[n][1] + h.prev[n][1])));
         if (j > r.jump) { r.jump = j; r.jumpOp = op; r.jumpStep = s * Math.max(...loc.map((p, n) => Math.hypot(p[0] - h.cur[n][0], p[1] - h.cur[n][1]))); }
       }
@@ -200,15 +221,30 @@ execFileSync('agent-browser', ['--session', SESSION, 'get', 'url'], { stdio: 'ig
 // Each run takes a while (a frame or more per scroll pixel), longer than one eval call may block: it is started in
 // the page and polled for. If the browser restarts or the page reloads under it, the page is opened again and the
 // run repeated (once).
-function openPage() {
-  ab('open', URL0 + (URL0.includes('?') ? '&' : '?') + 'smooth=0');
+function openPage(smooth) {
+  ab('open', smooth ? URL0 : URL0 + (URL0.includes('?') ? '&' : '?') + 'smooth=0');
   // Let the 3D model load and draw once (the Tamagotchi's screen matrix comes from its renders).
   evalJs(`new Promise((r) => { const t0 = Date.now(); (function w() { const s = document.querySelector('#zm-world .m3d--world[data-morph="projects"]'); if ((s && s.classList.contains('is-live')) || Date.now() - t0 > 20000) r('1'); else setTimeout(w, 200); })(); })`);
+}
+// The Tamagotchi runs keep the mouse over the model's body (not its screen panel), as a visitor's pointer often is:
+// the camera is parked at the run's start and the mouse put on a point the slot itself receives there.
+function hoverModel(dir) {
+  const p = evalJs(`(async () => { const t = document.getElementById('zm-track'), top0 = scrollY + t.getBoundingClientRect().top;
+    scrollTo({ top: Math.round(top0 + ${dir.startsWith('entry') ? 0.08 : 0.64} * innerHeight * 1.6) - 40, behavior: 'instant' });
+    await new Promise((r) => setTimeout(r, 900));
+    const s = document.querySelector('#zm-world .m3d--world[data-morph="projects"]'); if (!s) return 'null'; const b = s.getBoundingClientRect();
+    for (let fy = 0.15; fy < 0.95; fy += 0.1) for (let fx = 0.1; fx < 0.95; fx += 0.1) { const x = Math.round(b.left + b.width * fx), y = Math.round(b.top + b.height * fy);
+      if (x < 4 || y < 4 || x > innerWidth - 60 || y > innerHeight - 4) continue; const e = document.elementFromPoint(x, y); if (e && s.contains(e)) return JSON.stringify([x, y]); }
+    return 'null'; })()`);
+  if (!p) return false;
+  ab('mouse', 'move', String(p[0]), String(p[1])); ab('mouse', 'move', String(p[0] + 1), String(p[1] + 1));
+  return true;
 }
 function runPiece(key, dir) {
   for (let attempt = 0; ; attempt++) {
     let r = null;
     try {
+      if (key === 'projects') hoverModel(dir); else ab('mouse', 'move', '2', '2');
       evalJs(`window.__txOut = null; ${PAGE(consts, key, dir)}.then((r) => { window.__txOut = r; }, (e) => { window.__txOut = JSON.stringify({ error: String(e && e.stack || e) }); }); '1'`);
       for (let n = 0; n < 900 && !r; n++) {
         execFileSync(process.execPath, ['-e', 'setTimeout(()=>{},1000)']);
@@ -219,16 +255,16 @@ function runPiece(key, dir) {
     if (r && !r.lost && !r.error) return r;
     if (attempt >= 1 || !(r && r.lost)) throw new Error(`${key} ${dir}: ` + (r ? r.error || 'page lost' : 'timed out'));
     console.log(`(${key} ${dir}: page was lost, reopening and running it again)`);
-    openPage();
+    openPage(dir.endsWith('-fast'));
   }
 }
 
 let bad = 0;
 const fmt = (n, w = 7) => (n == null ? '-' : n.toFixed(2)).padStart(w);
-for (const [w, h] of SIZES) {
-  ab('set', 'viewport', String(w), String(h));
+for (const [w, h, dpr] of SIZES) {
+  ab('set', 'viewport', String(w), String(h), String(dpr));
   openPage();
-  console.log(`\n${w}x${h}`);
+  console.log(`\n${w}x${h} @${dpr}`);
   console.log('piece      dir    layer      checked  drift px  (at op)  jump px  (at op)  (step px)  status');
   for (const key of PIECES) {
     for (const dir of ['entry', 'exit']) {
@@ -239,6 +275,19 @@ for (const [w, h] of SIZES) {
         console.log(`${key.padEnd(10)} ${dir.padEnd(6)} ${name.padEnd(10)} ${String(v.checked).padStart(7)} ${fmt(v.drift, 9)} ${fmt(v.driftOp, 8)} ${fmt(v.jump, 8)} ${fmt(v.jumpOp, 8)} ${fmt(v.jumpStep, 10)}  ${fail ? 'FAIL' : 'ok'}`);
       }
       if (!Object.keys(r.res).length) { bad++; console.log(`${key.padEnd(10)} ${dir.padEnd(6)} (no layers measured, ${r.frames} frames)  FAIL`); }
+    }
+  }
+  // Fast scrolling with the scroll smoothing on (the site's default), Tamagotchi only: drift against the current pose.
+  if (PIECES.includes('projects')) {
+    openPage(true);
+    for (const dir of ['entry-fast', 'exit-fast']) {
+      const r = runPiece('projects', dir);
+      for (const [name, v] of Object.entries(r.res)) {
+        const fail = v.drift > DRIFT;
+        if (fail) bad++;
+        console.log(`${'projects'.padEnd(10)} ${dir.padEnd(6)} ${name.padEnd(10)} ${String(v.checked).padStart(7)} ${fmt(v.drift, 9)} ${fmt(v.driftOp, 8)} ${fmt(null, 8)} ${fmt(null, 8)} ${fmt(null, 10)}  ${fail ? 'FAIL' : 'ok'}`);
+      }
+      if (!Object.keys(r.res).length) { bad++; console.log(`projects   ${dir} (no layers measured, ${r.frames} frames)  FAIL`); }
     }
   }
   const errs = ab('errors');

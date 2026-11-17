@@ -153,10 +153,16 @@ function css3(m) {
 }
 // matrix3d mapping the box (0,0)-(w0,h0) onto quad q (transform-origin 0 0).
 function homography(w0, h0, q) { return css3(rect2q(0, 0, w0, h0, q)); }
-// Layout offset of el inside the camera's world (no transforms).
+// Offset of el inside the camera's world: its layout offset plus the CSS translate of every box on the way (a hover
+// lift: the 3D slot moved its drawn model by it, and its layers have to move with it).
 function worldOff(el) {
   var x = 0, y = 0, n = el;
-  while (n && n.id !== 'zm-world') { x += n.offsetLeft; y += n.offsetTop; n = n.offsetParent; }
+  while (n && n.id !== 'zm-world') {
+    x += n.offsetLeft; y += n.offsetTop;
+    var tr = getComputedStyle(n).translate;
+    if (tr && tr !== 'none') { var t = tr.split(' '); x += parseFloat(t[0]) || 0; y += parseFloat(t[1]) || 0; }
+    n = n.offsetParent;
+  }
   return { x: x, y: y };
 }
 // The screen's whole dark recess (the green screen face and its dark rim, out to the light bezel) in units of the
@@ -218,12 +224,24 @@ function tama(x) {
     S.set(grid, 'backgroundSize', r2(cs) + 'px ' + r2(cs) + 'px');
     S.set(grid, 'opacity', String(r2(1 - seg(op, 0.7, 0.97))));
   }
-  // The model redraws on its own clock (sway, spin cadence): follow it while the transition is mid-way.
-  function onScreen(e) { if (e.detail === 'projects' && last && last[1] > 0 && last[1] < 1 && x.pg.classList.contains('tx-obj-on')) draw.apply(null, last); }
+  // Every draw of the model (model-stage.ts draws it inside the camera's frame while it morphs, and on its own clock
+  // for the sway at rest) publishes its screen: the layers follow it in that same frame.
+  var mid = function () { return last && last[1] > 0 && last[1] < 1 && x.pg.classList.contains('tx-obj-on'); };
+  function onScreen(e) { if (e.detail === 'projects' && mid()) draw.apply(null, last); }
   window.addEventListener('m3d:screen', onScreen);
+  // The slot's hover lift eases (a CSS transition): follow it frame by frame while it runs.
+  var lifting = false, anim = 0;
+  function follow() { anim = 0; if (mid()) draw.apply(null, last); if (lifting) anim = requestAnimationFrame(follow); }
+  function liftOn(e) { if (e.propertyName === 'translate') { lifting = true; if (!anim) anim = requestAnimationFrame(follow); } }
+  function liftOff(e) { if (e.propertyName === 'translate') { lifting = false; if (mid()) draw.apply(null, last); } }
+  if (slot) { slot.addEventListener('transitionrun', liftOn); slot.addEventListener('transitionend', liftOff); slot.addEventListener('transitioncancel', liftOff); }
   return {
     hide: [glass, lcd, grid, scan],
-    destroy: function () { window.removeEventListener('m3d:screen', onScreen); },
+    destroy: function () {
+      window.removeEventListener('m3d:screen', onScreen);
+      if (slot) { slot.removeEventListener('transitionrun', liftOn); slot.removeEventListener('transitionend', liftOff); slot.removeEventListener('transitioncancel', liftOff); }
+      if (anim) cancelAnimationFrame(anim);
+    },
     draw: draw,
   };
 }
