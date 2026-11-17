@@ -14,7 +14,7 @@ type Group = { key: string; label: string; opts: [string, string][]; def: string
 const GROUPS: Group[] = [
   { key: 'theme', label: 'Theme', def: THEME_DEF, opts: [] }, // preset chips with swatches + a paste box (themeControl)
   { key: 'tx', label: 'Transition', def: '', opts: [
-    ['', 'fade'], ['morph', 'morph'], ['iris', 'iris'], ['paper', 'paper'], ['dither', 'dither']] },
+    ['', 'object'], ['fade', 'fade'], ['morph', 'morph'], ['iris', 'iris'], ['paper', 'paper'], ['dither', 'dither']] },
   { key: 'music', label: 'Music', def: '', opts: [
     ['', 'off'], ['explore', 'explore'], ['shop', 'shop'], ['voting', 'voting'], ['waves', 'waves'],
     ['penne', 'penne'], ['wrapped', 'wrapped'], ['stash', 'stash'], ['counterspell', 'counterspell'], ['littlething', 'littlething'], ['ranaway', 'ran away'],

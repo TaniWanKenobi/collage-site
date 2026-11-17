@@ -13,8 +13,27 @@ const attrs = desk
   : { href: '#sec-map', 'aria-label': 'Places' };
 const Tag = desk ? 'div' : 'a';
 // The card is a baked OpenStreetMap image (scripts/map/render-card.mjs); pins come from places.json.
+// Desktop: the scrap is a map folded in four. The panel (and the page in it) is the whole unfolded sheet, twice the
+// scrap's size and centred on it, so the folded packet sits exactly where the scrap always did; the object
+// transition (scripts/zoom-tx-object.js) unfolds it into the page. Only the packet takes clicks.
 const pins = places.map((p) => ({ ...cardPos(p.lat, p.lng), home: !!p.home })).filter((p) => p.fx > 0 && p.fx < 1 && p.fy > 0 && p.fy < 1);
 ---
+{desk ? (
+<Tag class="zp" {...attrs} style="left: 696px; top: 475px; width: 480px; height: 300px; transform: rotate(-5deg); pointer-events: none">
+<div class="zpanel" style="width: 480px; height: 300px">
+<div class="mapfold" data-cover="map" style="position: absolute; left: 120px; top: 75px; width: 240px; height: 150px; pointer-events: auto; background-color: var(--bg-2); box-shadow: 1px 1px 0 color-mix(in srgb, var(--accent) 45%, var(--bg)), 2.5px 2.5px 0 var(--bg), 3.5px 3.5px 0 color-mix(in srgb, var(--accent) 35%, var(--bg)), 0 14px 30px color-mix(in srgb, var(--shadow) 55%, transparent)">
+<div class="mapcard" style={`position: absolute; inset: 0; background: var(--bg) url(${url('map-card.webp')}) center / cover; box-shadow: inset 0 0 0 1px var(--accent)`}>
+{pins.map((p) => (
+  <span aria-hidden="true" class={p.home ? 'mappin is-home' : 'mappin'} style={`left: ${(p.fx * 100).toFixed(2)}%; top: ${(p.fy * 100).toFixed(2)}%`}></span>
+))}
+<span aria-hidden="true" class="mapcard-grid"></span>
+<span aria-hidden="true" class="mapcredit mono">© OpenStreetMap</span>
+</div>
+</div>
+<ZoomPage section="map" panelWidth={480} />
+</div>
+</Tag>
+) : (
 <Tag class="zp" {...attrs} style="left: 816px; top: 550px; width: 240px; height: 150px; box-shadow: 0 14px 30px color-mix(in srgb, var(--shadow) 55%, transparent); transform: rotate(-5deg)">
 <div class="zpanel" style="width: 240px; height: 150px; background-color: var(--bg-2)">
 <div class="mapcard" data-cover={desk ? 'map' : undefined} style={`position: absolute; inset: 0; background: var(--bg) url(${url('map-card.webp')}) center / cover; box-shadow: inset 0 0 0 1px var(--accent)`}>
@@ -24,6 +43,6 @@ const pins = places.map((p) => ({ ...cardPos(p.lat, p.lng), home: !!p.home })).f
 <span aria-hidden="true" class="mapcard-grid"></span>
 <span aria-hidden="true" class="mapcredit mono">© OpenStreetMap</span>
 </div>
-{desk && <ZoomPage section="map" panelWidth={PANEL_W} />}
 </div>
 </Tag>
+)}

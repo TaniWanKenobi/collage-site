@@ -1,5 +1,8 @@
 // How a section page enters and leaves its collage piece, picked with ?tx= while we choose one:
-//   fade (default)  plain crossfade over the held cover (no double exposure), eased
+//   object (default) each piece physically turns into its page: the Tamagotchi's LCD boots into it, the map unfolds,
+//                   the book's leaf turns, the trophy's scroll unrolls, the top photo flies into the album, the
+//                   sticky note peels, the stamp's envelope opens (one builder per section: zoom-tx-object.js)
+//   fade            plain crossfade over the held cover (no double exposure), eased
 //   morph           the piece's panel is the shared element: a rounded window opens from its centre to the full
 //                   page while the rest of the collage dims around the panel (View-Transitions-style morph)
 //   iris            circular reveal from the panel's centre with a thin lime rim
@@ -13,10 +16,12 @@
 // The returned object is live: set(spec) (the Looks picker, via zoom-camera.js) undoes the current variant's
 // classes, elements and inline styles and sets up the new one; the camera reads z / fin / fout from it every frame.
 import '../styles/transitions.css';
+import { objectTx } from './zoom-tx-object.js';
 
 // z: the stretch of a scroll segment's zoom (0 = overview, 1 = landed) over which op goes 0 -> 1.
 // fin / fout: the stretch of a click flight's time over which the destination page comes in / the old one goes.
 var VARIANTS = {
+  object: { z: [0.3, 0.985], fin: [0.3, 1], fout: [0, 0.5] },
   fade: { z: [0.7, 0.95], fin: [0.6, 1], fout: [0, 0.3] },
   morph: { z: [0.4, 0.97], fin: [0.4, 1], fout: [0, 0.45] },
   iris: { z: [0.55, 0.97], fin: [0.5, 1], fout: [0, 0.4] },
@@ -44,13 +49,13 @@ function staggerItems(zs) {
 // "morph+stagger" etc. (also "morph stagger": URLSearchParams decodes a literal + to a space).
 function parseTx(spec) {
   var parts = String(spec || '').toLowerCase().split(/[+, ]+/);
-  return { name: parts.filter(function (p) { return VARIANTS[p]; })[0] || 'fade', stagger: parts.indexOf('stagger') >= 0 };
+  return { name: parts.filter(function (p) { return VARIANTS[p]; })[0] || 'object', stagger: parts.indexOf('stagger') >= 0 };
 }
 
 export function initTx(o) {
   var m = /[?&]tx=([\w+, -]+)/.exec(location.search);
-  var name = 'fade', stagger = false, last = {}, extra = {}, veil = null;
-  var api = { name: name, stagger: stagger, z: VARIANTS.fade.z, fin: VARIANTS.fade.fin, fout: VARIANTS.fade.fout, page: page, frame: frame, set: set };
+  var name = 'object', stagger = false, last = {}, extra = {}, veil = null, objs = {};
+  var api = { name: name, stagger: stagger, z: VARIANTS.object.z, fin: VARIANTS.object.fin, fout: VARIANTS.object.fout, page: page, frame: frame, set: set };
 
   function put(el, prop, val, id) {
     if (!el || last[id] === val) return;
@@ -72,6 +77,7 @@ export function initTx(o) {
       if (!pg) return;
       var zs = pg.querySelector('.zs');
       extra[k] = { zs: zs, ring: null };
+      if (name === 'object') objs[k] = objectTx(k, pg, o.covers[k]);
       if (stagger && zs) staggerItems(zs).forEach(function (el, i) { el.classList.add('tx-it'); el.style.setProperty('--tx-i', String(Math.min(i, 12))); });
       if (name === 'iris') {
         var ring = document.createElement('div');
@@ -107,6 +113,8 @@ export function initTx(o) {
       }
     });
     if (veil) { veil.remove(); veil = null; }
+    Object.keys(objs).forEach(function (k) { if (objs[k]) objs[k].destroy(); });
+    objs = {};
     extra = {};
     last = {};
   }
@@ -115,9 +123,12 @@ export function initTx(o) {
 
   // One page, one camera frame. op: 0 = collage piece, 1 = page fully in. w x h: the page's layout size.
   function page(k, pg, cover, op, w, h) {
-    var e = ss(op), mid = op > 0 && op < 1, x = extra[k];
+    var e = ss(op), mid = op > 0 && op < 1, x = extra[k], ob = objs[k];
     // The cover stays solid under the incoming page (no muddy double exposure) and drops once it is hidden.
-    put(cover, 'opacity', op >= 1 ? '0' : '1', 'c' + k);
+    // An object transition that redraws the piece itself hides it as soon as the transition starts.
+    put(cover, 'opacity', op >= 1 || (ob && ob.hideCover && op > 0) ? '0' : '1', 'c' + k);
+    if (ob) { ob.page(op, w, h); return; }
+    if (name === 'object') { put(pg, 'opacity', String(r2(e)), 'o' + k); return; }
     if (name === 'fade') { put(pg, 'opacity', String(r2(e)), 'o' + k); return; }
     put(pg, 'opacity', op <= 0 ? '0' : '1', 'o' + k);
     if (name === 'morph') {
