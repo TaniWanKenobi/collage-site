@@ -63,7 +63,13 @@
 .tx-leaf { z-index: 6; }
 .tx-art { position: absolute; background-repeat: no-repeat; background-size: 100% 100%; }
 
-/* timeline: the plaque's metal light over the page is .plaque-sheen (global.css, shared with the static plaque). */
+/* timeline: the trophy's two halves (the sticker art, each clipped to its half) and the seam / inner-edge shade, both
+   masked to the art's own silhouette. They sit on the panel, over the page. */
+.tx-doors { z-index: 5; overflow: visible; }
+#zm-root .tx-door, #zm-root .tx-seam { display: block; }
+.tx-door, .tx-seam { position: absolute; left: 0; top: 0; background-repeat: no-repeat; background-position: 50% 50%; background-size: contain; pointer-events: none; }
+.tx-door { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.tx-door > .tx-shade, .tx-seam { -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: 50% 50%; mask-position: 50% 50%; -webkit-mask-size: contain; mask-size: contain; }
 
 /* photos: the lifted photo (the stack's crop, then the album's own crop of the same photo). */
 .tx-fly { z-index: 20; overflow: hidden; transform-origin: 50% 50%; }

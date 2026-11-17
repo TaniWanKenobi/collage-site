@@ -10,8 +10,8 @@
 //                           open (CSS 3D, crease shading), and the page is printed on the unfolded sheet
 //   writing   (book)        the book's right-hand leaf turns over the spine; its back is the page's left half and the
 //                           page's right half lies under it, so the open spread becomes the page
-//   timeline  (trophy)      the camera pushes into the engraved plaque on the cup; its engraving is a silvered print
-//                           of the page, which takes on the page's real colours as the metal's light fades
+//   timeline  (trophy)      the trophy opens: a seam down its middle, the two halves part like doors (a slight swing,
+//                           shaded inner edges) and slide out of view while the page behind them grows to fill it
 //   photos    (photo stack) the top photo lifts and flies to its own polaroid in the album (shared element) while
 //                           the rest of the stack fans out to their slots
 //   guestbook (sticky note) the note peels off the pad from its corner (real fold geometry); the sheet under it is the page
@@ -95,7 +95,7 @@ function quadIn(el, ref) {
   return { cx: loc[0][0] + (ux + vx) / 2, cy: loc[0][1] + (uy + vy) / 2, w: Math.hypot(ux, uy), h: Math.hypot(vx, vy), a: Math.atan2(uy, ux) * 180 / PI };
 }
 
-// Laid-out height without rounding (offsetHeight rounds: the Tamagotchi's panel is 37.5 px, the plaque 31.25 px).
+// Laid-out height without rounding (offsetHeight rounds: the Tamagotchi's panel is 37.5 px).
 function boxH(el) { return parseFloat(getComputedStyle(el).height) || el.offsetHeight; }
 
 // Offset of el inside the page (layout px, no transforms), or null if it is not laid out.
@@ -413,54 +413,90 @@ function book(x) {
   };
 }
 
-// ---------------------------------------------------------------- timeline: the trophy's engraved plaque
-// The cup carries an engraved plaque (Trophy.astro): a black plate in a silver bevel, and the panel is the plate.
-// Its engraving is the page itself: a silvered (grayscale) print of the Accomplishments page, cloned into the plate
-// at rest. Nothing appears: the camera pushes into the plaque until it fills the frame (the bevel and the cup slide
-// off past the edges), the real page takes the print's place pixel for pixel under the same metal light (curve,
-// halftone, a glint that travels across as the camera closes in), and then the metal lets go: the light fades and
-// the engraving takes on the page's real colours, gradually.
-function plaque(x) {
-  var engr = x.panel.querySelector('.trophy-engr'), sheenS = engr && engr.querySelector('.plaque-sheen');
-  var sheen = div('plaque-sheen', x.pg);
-  var print = null, made = 0;
-  function make() {
-    if (!engr) return;
-    var W = x.pg.offsetWidth, H = x.pg.offsetHeight, k = x.panel.offsetWidth / W;
-    if (!W || !H) return;
-    if (print) print.remove();
-    // A page-shaped wrapper (.zpage: the page's own rules, e.g. its HUD padding) at the page's size, scaled to the plate.
-    print = document.createElement('div');
-    print.className = 'zpage';
-    print.setAttribute('aria-hidden', 'true');
-    print.inert = true;
-    print.style.cssText = 'width:' + W + 'px;height:' + H + 'px;transform:scale(' + k + ');content-visibility:visible;pointer-events:none';
-    print.appendChild(inertClone(x.zs));
-    engr.insertBefore(print, sheenS);
-    engr.classList.add('is-print');
-    made = W + 'x' + H;
+// ---------------------------------------------------------------- timeline: the trophy opens
+// The trophy splits down its middle: a hairline seam appears, and the two halves (the sticker art itself, each clipped
+// to its half, so every pixel stays where it was) part sideways like doors, swinging a little in 3D with their inner
+// edges in shadow. The page sits behind them on the panel (the cup) and grows with the camera to fill the screen while
+// the halves slide out past the edges of the view. The halves stop growing with the camera as the opening starts
+// (they keep about the size the trophy had then), so the camera never pushes into the halftone art's dots.
+// Everything is in panel px (the halves hang outside the page, on the panel), a pure function of op and the camera.
+var DOOR = { split: 0.46, z0: 0.3, swing: 22, grow: 0.15 }; // split: the trophy's axis (fraction of the art's width); z0: zoom-tx.js VARIANTS.object.z[0]
+function doors(x) {
+  var art = x.zp && x.zp.querySelector('img.sticker-art'), tape = x.zp && x.zp.querySelector('.label-tape');
+  var rig = div('tx-rig tx-doors', x.panel);
+  var seam = div('tx-seam', rig);
+  var L = div('tx-door', rig), R = div('tx-door', rig);
+  var Ls = div('tx-shade', L), Rs = div('tx-shade', R);
+  function setArt() {
+    if (!art) return;
+    var u = 'url("' + (art.currentSrc || art.src) + '")';
+    [L, R].forEach(function (d) { d.style.backgroundImage = u; });
+    [Ls, Rs, seam].forEach(function (d) { d.style.webkitMaskImage = u; d.style.maskImage = u; });
   }
-  // The print is made once the page has its real size (the camera lays it out), and again if the screen changes.
-  function later() { if (x.pg.offsetWidth + 'x' + x.pg.offsetHeight !== made) make(); }
-  var rz = 0;
-  function onResize() { clearTimeout(rz); rz = setTimeout(later, 300); }
-  window.addEventListener('resize', onResize);
-  if (document.readyState === 'complete') setTimeout(later, 0); else window.addEventListener('load', function () { setTimeout(later, 0); });
+  setArt();
   return {
-    hide: [sheen],
-    refresh: later,
-    destroy: function () { window.removeEventListener('resize', onResize); if (print) print.remove(); print = null; if (engr) engr.classList.remove('is-print'); },
-    draw: function (S, op, W, H, k) {
-      // The plate in page px: as wide as the page, as tall as the panel (a taller page opens out below at the end).
-      var Hp = boxH(x.panel) / k;
-      var c = seg(op, 0.3, 0.96);
-      S.set(x.zs, 'filter', c < 1 ? 'grayscale(' + r2(1 - c) + ') contrast(' + r2(1 + 0.1 * (1 - c)) + ')' : '');
-      if (H > Hp) S.set(x.zs, 'clipPath', clipRect(0, 0, W, Hp + (H - Hp) * seg(op, 0.75, 1)));
-      S.set(sheen, 'display', 'block');
-      S.set(sheen, 'width', W + 'px'); S.set(sheen, 'height', r2(Hp) + 'px');
-      S.set(sheen, 'opacity', String(r2(1 - c)));
-      // The glint travels across the plate as the camera closes in (at rest it sits where the static one does).
-      S.set(sheen, 'backgroundPosition', r2(100 * seg(op, 0, 0.7)) + '% 0, 0 0, 0 0');
+    hide: [rig],
+    refresh: setArt,
+    // Landed (op 1) the art stays hidden: in the last stretch of the zoom the screen's edges would show the trophy's
+    // halftone dots blown up around the page. It is back as soon as the page starts to leave (op < 1), as a half.
+    rest: function (op) { if (art) art.style.visibility = op >= 1 ? 'hidden' : ''; if (tape) tape.style.opacity = op >= 1 ? '0' : ''; },
+    draw: function (S, op, W, H, k, cs) {
+      // The art's box on the panel (they share the sticker as offset parent), panel px.
+      if (!art || !art.offsetWidth) return;
+      var ax = art.offsetLeft - x.panel.offsetLeft, ay = art.offsetTop - x.panel.offsetTop, aw = art.offsetWidth, ah = art.offsetHeight;
+      var pw = x.panel.offsetWidth, sx = DOOR.split * aw, cx = pw / 2, cy = boxH(x.panel) / 2;
+      // Camera scale cs (screen px per panel px). Past the scale the trophy had when the transition began (cs0: the
+      // camera's at op 0) the halves stop growing with it: their scale eases smoothly (same rate at cs0, no kink) into
+      // a ceiling DOOR.grow above cs0, so the art is never blown up to where its halftone dots show.
+      cs = cs || 1;
+      var a = Math.min(W / 1440, H / 900), b = W / pw, cs0 = a * Math.pow(b / a, DOOR.z0), xs = cs / cs0 - 1;
+      var f = xs > 0 ? (1 + xs / (1 + xs / DOOR.grow)) / (1 + xs) : 1;
+      // Open: the halves part from op 0.06 to 0.8, far enough to leave any screen (a view's width at their scale,
+      // plus their own width); the swing comes early and holds.
+      var o = seg(op, 0.06, 0.8), dEnd = W / (f * cs) + aw * 1.2, d = dEnd * o * o;
+      var th = DOOR.swing * seg(op, 0.06, 0.45), rad = th * PI / 180, P = aw * 3;
+      var seamA = seg(op, 0, 0.08);
+      // The real art and its tape give way to the halves (the tape fades: it would sit across the seam).
+      S.set(art, 'visibility', 'hidden');
+      if (tape) S.set(tape, 'opacity', String(r2(1 - seamA)));
+      S.set(rig, 'display', 'block');
+      S.set(rig, 'left', r2(ax) + 'px'); S.set(rig, 'top', r2(ay) + 'px');
+      S.set(rig, 'width', aw + 'px'); S.set(rig, 'height', ah + 'px');
+      // Each door: the whole art box, clipped to its half, turned about its outer edge (transform-origin), scaled by f
+      // about the panel's centre (where the camera is heading, so the trophy stays around the page) and moved out by
+      // d. CSS: translate(T) scale(f) perspective(P) rotateY(th) about O; T = (C - O)(1 - f) +- f d, C the panel centre.
+      [[L, 0, -1, sx, 'inset(0 ' + r2(aw - sx) + 'px 0 0)'], [R, aw, 1, aw - sx, 'inset(0 0 0 ' + r2(sx) + 'px)']].forEach(function (D) {
+        var el = D[0], ox = D[1], dir = D[2];
+        var tx = (cx - ax - ox) * (1 - f) + dir * f * d, ty = (cy - ay - ah / 2) * (1 - f);
+        S.set(el, 'width', aw + 'px'); S.set(el, 'height', ah + 'px');
+        S.set(el, 'clipPath', D[4]);
+        S.set(el, 'transformOrigin', ox + 'px 50%');
+        S.set(el, 'transform', 'translate(' + r2(tx) + 'px, ' + r2(ty) + 'px) scale(' + (+f.toPrecision(8)) + ') perspective(' + r2(P) + 'px) rotateY(' + r2(dir * th) + 'deg)');
+      });
+      // Inner-edge shade: darkest along the seam, on the art's own pixels (masked), deepening as the halves swing.
+      var sp = r2(DOOR.split * 100);
+      S.set(Ls, 'background', 'linear-gradient(90deg, transparent ' + r2(sp - 14) + '%, rgba(0,0,0,.55) ' + sp + '%, transparent ' + sp + '%)');
+      S.set(Rs, 'background', 'linear-gradient(90deg, transparent ' + sp + '%, rgba(0,0,0,.55) ' + sp + '%, transparent ' + r2(sp + 14) + '%)');
+      S.set(Ls, 'opacity', String(r2(Math.max(seamA * 0.35, Math.sin(rad) * 2.2)))); S.set(Rs, 'opacity', String(r2(Math.max(seamA * 0.35, Math.sin(rad) * 2.2))));
+      // The hairline seam (about 1.5 screen px wide), only before the halves part.
+      var hw = 0.75 / Math.max(1e-6, f * cs) / aw * 100;
+      S.set(seam, 'width', aw + 'px'); S.set(seam, 'height', ah + 'px');
+      S.set(seam, 'display', o > 0.02 ? 'none' : 'block');
+      S.set(seam, 'background', 'linear-gradient(90deg, transparent ' + r2(sp - hw) + '%, rgba(0,0,0,.85) ' + r2(sp - hw) + '%, rgba(0,0,0,.85) ' + r2(sp + hw) + '%, transparent ' + r2(sp + hw) + '%)');
+      S.set(seam, 'opacity', String(r2(seamA)));
+      // The page shows only between the halves' inner edges (where they are on the panel) and, at first, no higher or
+      // lower than the trophy on them (scaled with them); as they go it opens out to the whole sheet, growing with
+      // the camera.
+      var inner = function (hwd) { return f * hwd * Math.cos(rad) / (1 - hwd * Math.sin(rad) / P); };
+      var xl = ax + (cx - ax) * (1 - f) - f * d + inner(sx);
+      var xr = ax + aw + (cx - ax - aw) * (1 - f) + f * d - inner(aw - sx);
+      var x0 = Math.max(0, xl / k), x1 = Math.min(W, xr / k);
+      var v = seg(op, 0.3, 0.8);
+      // The trophy itself spans about 6%..86% of the art box's height (the rest is its sticker margin and shadow).
+      var ty0 = (cy + f * (ay + ah * 0.06 - cy)) / k, ty1 = (cy + f * (ay + ah * 0.86 - cy)) / k;
+      var y0 = Math.max(0, ty0 * (1 - v)), y1 = Math.min(x.Hs, ty1 + (x.Hs - ty1) * v);
+      S.set(x.zs, 'clipPath', x1 > x0 && y1 > y0 ? clipRect(x0, y0, x1, y1) : 'inset(50%)');
+      S.set(x.zs, 'backgroundColor', 'var(--bg-2)');
     },
   };
 }
@@ -663,15 +699,16 @@ function envelope(x) {
   };
 }
 
-var BUILD = { projects: tama, map: map, writing: book, timeline: plaque, photos: photos, guestbook: note, contact: envelope };
+var BUILD = { projects: tama, map: map, writing: book, timeline: doors, photos: photos, guestbook: note, contact: envelope };
 
-// One object transition per page. Returns { page(op, w, h, cover), destroy() }.
+// One object transition per page. Returns { page(op, w, h, cs), destroy() } (cs: the camera's world scale).
 export function objectTx(key, pg, cover) {
   var mk = BUILD[key];
   if (!mk || !pg || !pg.querySelector('.zs')) return null;
   var x = context(pg, cover), b = mk(x), S = Styler(), prev = 0;
   function rest(op) {
     S.reset();
+    if (b.rest) b.rest(op);
     pg.classList.remove('tx-obj-on');
     b.hide.forEach(function (e) { e.style.display = 'none'; });
     var o = op >= 1 ? '1' : '0';
@@ -680,7 +717,7 @@ export function objectTx(key, pg, cover) {
   rest(0);
   return {
     hideCover: !!b.hideCover,
-    page: function (op, W, H) {
+    page: function (op, W, H, cs) {
       var mid = op > 0 && op < 1;
       if (!mid) { rest(op); prev = op; return; }
       // Starting from rest (either end): refresh clones / measurements so they match the page as it is now.
@@ -698,7 +735,7 @@ export function objectTx(key, pg, cover) {
       S.set(pg, 'opacity', '1');
       S.set(x.zs, 'minHeight', x.Hs > H ? r2(x.Hs) + 'px' : '');
       S.set(x.zs, 'clipPath', clipRect(0, 0, W, x.Hs));
-      b.draw(S, op, W, H, k);
+      b.draw(S, op, W, H, k, cs);
     },
     destroy: function () {
       if (b.destroy) b.destroy();

@@ -1,6 +1,6 @@
 // How a section page enters and leaves its collage piece, picked with ?tx= while we choose one:
 //   object (default) each piece physically turns into its page: the Tamagotchi's LCD boots into it, the map unfolds,
-//                   the book's leaf turns, the camera pushes into the trophy's engraved plaque, the top photo flies
+//                   the book's leaf turns, the trophy opens like a pair of doors, the top photo flies
 //                   into the album, the sticky note peels, the stamp's envelope opens (one builder per section:
 //                   zoom-tx-object.js; checked numerically by scripts/check-tx-align.mjs)
 //   fade            plain crossfade over the held cover (no double exposure), eased
@@ -123,12 +123,12 @@ export function initTx(o) {
   function set(spec) { clear(); setup(spec); }
 
   // One page, one camera frame. op: 0 = collage piece, 1 = page fully in. w x h: the page's layout size.
-  function page(k, pg, cover, op, w, h) {
+  function page(k, pg, cover, op, w, h, cs) {
     var e = ss(op), mid = op > 0 && op < 1, x = extra[k], ob = objs[k];
     // The cover stays solid under the incoming page (no muddy double exposure) and drops once it is hidden.
     // An object transition that redraws the piece itself hides it as soon as the transition starts.
     put(cover, 'opacity', op >= 1 || (ob && ob.hideCover && op > 0) ? '0' : '1', 'c' + k);
-    if (ob) { ob.page(op, w, h); return; }
+    if (ob) { ob.page(op, w, h, cs); return; }
     if (name === 'object') { put(pg, 'opacity', String(r2(e)), 'o' + k); return; }
     if (name === 'fade') { put(pg, 'opacity', String(r2(e)), 'o' + k); return; }
     put(pg, 'opacity', op <= 0 ? '0' : '1', 'o' + k);

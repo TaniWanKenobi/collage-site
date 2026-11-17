@@ -154,7 +154,7 @@ export function initZoomCamera() {
     ORDER.forEach(function (k) {
       var op = c.ops[k] || 0, pg = pages[k], on = op >= 0.5;
       // The page's look at this progress (opacity / clip / mask / sheet) and its cover: zoom-tx.js.
-      TX.page(k, pg, covers[k], op, vw, stageH);
+      TX.page(k, pg, covers[k], op, vw, stageH, c.s);
       // A page at opacity 0 is skipped entirely (no paint, no layers: its sticky header and scroller used to be
       // composited layers on every frame of the collage). It keeps its layout, so fading in costs one paint.
       put(pg, 'contentVisibility', op > 0 ? 'visible' : 'hidden', 'v' + k);

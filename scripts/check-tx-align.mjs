@@ -5,8 +5,8 @@
 //            through every transform, matrix3d included) and compares them with the corners of the artwork the
 //            layer is meant to cover, computed independently: the Tamagotchi's OLED recess projected through the
 //            matrix the 3D model last drew with, the book art's page quads (natural px, mapped through the art's
-//            own box), the photo stack's cover / the album's polaroid window, the map's folded packet, the plaque,
-//            the note, the stamp.
+//            own box), the photo stack's cover / the album's polaroid window, the map's folded packet, the trophy's
+//            halves (the art's), the note, the stamp.
 //   jump   - follows each layer's corners in the piece's own frame (screen px, relative to the panel) and flags a
 //            step whose movement differs from the previous step's by more than 2 px (a second difference, so steady
 //            fast motion is fine but anything that suddenly snaps, resizes or appears offset is caught).
@@ -38,6 +38,7 @@ const consts = {
   RECESS: Function('return ' + grab(/var RECESS = (\{[^}]*\})/))(),
   BOOK_R: JSON.parse(grab(/var BOOK_R = (\[\[.*?\]\]);/)),
   BOOK_L: JSON.parse(grab(/var BOOK_L = (\[\[.*?\]\]);/)),
+  DOOR: Function('return ' + grab(/var DOOR = (\{[^}]*\})/))(),
 };
 
 // On Windows agent-browser is an npm .cmd shim, which Node only runs through a shell (every argument here is shell-safe).
@@ -121,11 +122,14 @@ const PAGE = (C, key, dir) => `(async () => {
         }
       }
     } else if (KEY === 'timeline') {
-      const engr = panel.querySelector('.trophy-engr'), ea = affine(engr), ew = engr.offsetWidth, eh = hgt(engr);
-      const plate = () => [ea(0, 0), ea(ew, 0), ea(ew, eh), ea(0, eh)];
-      L.push({ name: 'sheen', el: q('.plaque-sheen'), size: [W, Hp], target: plate });
-      // The page's sheet (top Hp px of the page: a shorter page is extended to it, a taller one clipped to it).
-      L.push({ name: 'page', el: zs, size: [W, Hp], target: (o) => o < 0.85 ? plate() : null });
+      // The trophy's halves: each is the whole art box clipped to its half, so its half's corners must start on the
+      // art's (before the opening moves them; afterwards they are followed for jumps only).
+      const art = zp.querySelector('img.sticker-art'), aa = affine(art), aw = art.offsetWidth, ah = art.offsetHeight, sx = C.DOOR.split * aw;
+      const doors = panel.querySelectorAll(':scope > .tx-doors > .tx-door');
+      L.push({ name: 'half-L', el: doors[0], box: [0, 0, sx, ah], target: (o) => o <= 0.005 ? [aa(0, 0), aa(sx, 0), aa(sx, ah), aa(0, ah)] : null });
+      L.push({ name: 'half-R', el: doors[1], box: [sx, 0, aw, ah], target: (o) => o <= 0.005 ? [aa(sx, 0), aa(aw, 0), aa(aw, ah), aa(sx, ah)] : null });
+      // The page's sheet (top Hp px of the page), behind them: followed for jumps.
+      L.push({ name: 'page', el: zs, size: [W, Hp], target: null });
     } else if (KEY === 'photos') {
       const cover = panel.querySelector('[data-cover]'), fly = q('.tx-fly');
       const win = Array.from(zs.querySelectorAll('.pol')).map((p) => p.querySelector('.pol-win')).find((w) => w && w.style.visibility === 'hidden');
