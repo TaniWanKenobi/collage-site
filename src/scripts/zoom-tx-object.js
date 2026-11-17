@@ -329,8 +329,8 @@ function map(x) {
 // printed on the art's right page, the turning leaf is a quad hinged on the spine whose front is the art's right page
 // itself (the art, mapped back through the same quad, so at rest it is the art pixel for pixel) and whose back is
 // the page's left half; it lands on the art's left page. Then the spread flattens out into the screen.
-var BOOK_R = [[345, 62.5], [520, 46], [432.5, 400], [266, 369]];
-var BOOK_L = [[169, 34], [345, 64], [272, 348], [72.5, 282.5]];
+var BOOK_R = [[346.3, 62.4], [520, 46], [432.5, 400], [251.0, 366.2]];
+var BOOK_L = [[169, 34], [345.8, 64.1], [258.1, 343.4], [72.5, 282.5]];
 function book(x) {
   var art = x.zp && x.zp.querySelector('img.sticker-art');
   var rig = div('tx-rig', x.pg);
