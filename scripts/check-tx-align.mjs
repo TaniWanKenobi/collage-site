@@ -6,7 +6,8 @@
 //            layer is meant to cover, computed independently: the Tamagotchi's OLED recess projected through the
 //            matrix the 3D model last drew with, the book art's page quads (natural px, mapped through the art's
 //            own box), the photo stack's cover / the album's polaroid window, the map's folded packet, the trophy's
-//            halves (the art's), the note, the stamp.
+//            halves (the art's), the note, the stamp. With ?gb=sign in --url the guestbook is the signing variant: its
+//            flying note is checked on the panel before it moves and on the wall's "your entry here" card once landed.
 //   jump   - follows each layer's corners in the piece's own frame (screen px, relative to the panel) and flags a
 //            step whose movement differs from the previous step's by more than 2 px (a second difference, so steady
 //            fast motion is fine but anything that suddenly snaps, resizes or appears offset is caught).
@@ -39,10 +40,13 @@ const consts = {
   BOOK_R: JSON.parse(grab(/var BOOK_R = (\[\[.*?\]\]);/)),
   BOOK_L: JSON.parse(grab(/var BOOK_L = (\[\[.*?\]\]);/)),
   DOOR: Function('return ' + grab(/var DOOR = (\{[^}]*\})/))(),
+  GB: Function('return ' + grab(/var GB = (\{[^}]*\})/))(),
 };
 
-// On Windows agent-browser is an npm .cmd shim, which Node only runs through a shell (every argument here is shell-safe).
-const ab = (...a) => execFileSync('agent-browser', ['--session', SESSION, ...a], { encoding: 'utf8', maxBuffer: 64 << 20, timeout: 600000, shell: process.platform === 'win32' }).trim();
+// On Windows agent-browser is an npm .cmd shim, which Node only runs through a shell: an argument with a shell
+// character in it (a URL's "&") is quoted.
+const shq = (s) => (process.platform === 'win32' && /[&|<>^ ]/.test(s) ? '"' + s + '"' : s);
+const ab = (...a) => execFileSync('agent-browser', ['--session', SESSION, ...a.map(shq)], { encoding: 'utf8', maxBuffer: 64 << 20, timeout: 600000, shell: process.platform === 'win32' }).trim();
 // Scripts go in on stdin (a Windows command line is capped at 8 kB).
 const evalJs = (js) => {
   const out = execFileSync('agent-browser', ['--session', SESSION, 'eval', '--stdin'], { input: js, encoding: 'utf8', maxBuffer: 64 << 20, timeout: 600000, shell: process.platform === 'win32' }).trim();
@@ -151,6 +155,16 @@ const PAGE = (C, key, dir) => `(async () => {
       const cover = panel.querySelector('[data-cover]'), ca = affine(cover);
       L.push({ name: 'packet', el: q('.tx-foot'), size: null, target: (o) => o <= 0.03 ? [ca(0, 0), ca(cover.offsetWidth, 0), ca(cover.offsetWidth, hgt(cover)), ca(0, hgt(cover))] : (o >= 0.9 ? panRect : null) });
       L.push({ name: 'page', el: zs, size: [W, Hp], target: (o) => o >= 0.9 ? panRect : null });
+    } else if (KEY === 'guestbook' && q('.tx-gbfly')) {
+      // ?gb=sign: the signed note is the panel until it starts to move, and the wall's first card once it has landed.
+      const fly = q('.tx-gbfly'), card = zs.querySelector('[data-gb-you]');
+      // Its size is fractional and changes every frame (offsetWidth would round it): read the exact one.
+      L.push({ name: 'card', el: fly, size: [parseFloat(getComputedStyle(fly).width) || 0, hgt(fly)], target: (o) => {
+        if (o <= C.GB.land[0]) return panRect;
+        if (o >= C.GB.land[1] && card) return corners(card, parseFloat(getComputedStyle(card).width), hgt(card));
+        return null;
+      } });
+      L.push({ name: 'page', el: zs, size: [W, Hp], target: () => panRect });
     } else if (KEY === 'guestbook') {
       L.push({ name: 'note', el: q('.tx-skin'), size: [W, Hp], target: () => panRect });
       L.push({ name: 'page', el: zs, size: [W, Hp], target: () => panRect });

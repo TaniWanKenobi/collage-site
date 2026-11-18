@@ -15,6 +15,7 @@
 //   photos    (photo stack) the top photo lifts and flies to its own polaroid in the album (shared element) while
 //                           the rest of the stack fans out to their slots
 //   guestbook (sticky note) the note peels off the pad from its corner (real fold geometry); the sheet under it is the page
+//                           (?gb=sign, A/B: the note signs itself and drops into the guestbook wall as its first card)
 //   contact   (stamp)       the stamp's face is an envelope: the flap opens, the letter slides out, the envelope
 //                           drops away and the letter is the page
 // Helper elements are made once per page (setup) and only shown mid-transition. Clones of the page (map, book)
@@ -621,6 +622,102 @@ function note(x) {
   };
 }
 
+// ---------------------------------------------------------------- guestbook, ?gb=sign: the note signs itself and joins the wall
+// A/B variant of note() (the Looks picker's "Guestbook" group). The note's own "draw something" box gets signed
+// stroke by stroke (a dashoffset reveal on a few hand-drawn paths, scrubbed by op), then the signed note shrinks,
+// turns and drops into the first slot of the guestbook wall while the camera pushes into the page and the rest of the
+// guestbook fades in around it. The wall's first slot is a local-only "your entry here" card (.gb-you, never sent
+// anywhere) that the builder adds to the wall while this variant is on; the flying note is a copy of that card, laid
+// out per frame between the note's box (the cover: the panel, scaled up by 1/k) and the card's (its rect and tilt in
+// the wall), with its padding, type size, gaps, footer and shadow easing from the note's to the card's. Same paper
+// colour at both ends, so there is no swap: at op 1 the copy is exactly the card it lands on.
+// The signature: strokes in a 160 x 64 box (the SVG keeps its aspect), each drawn over its share of the signing.
+var GB_SIGN = [
+  { d: 'M12,40 C14,24 24,12 30,20 C35,27 25,42 22,50 C29,36 37,26 42,33 C46,39 39,47 46,45 C52,43 53,31 58,34 C62,37 56,46 62,46 C68,45 70,33 75,30 C71,40 72,47 78,45 C84,43 86,33 91,33 C87,41 89,48 95,45 C101,41 104,27 109,21', c: 'var(--ink)', a: 0, b: 0.6 },
+  { d: 'M16,55 C46,50 88,53 126,47', c: 'var(--ink)', a: 0.64, b: 0.82 },
+  { d: 'M134,35 C125,29 120,23 124,18 C127,15 131,17 134,22 C135,17 140,15 143,18 C147,23 142,29 134,35', c: 'var(--surface)', a: 0.86, b: 1 },
+];
+var GB_DOTS = ['var(--ink)', 'var(--surface)', 'var(--deco)', 'var(--accent)'];
+var GB = { sign: [0.03, 0.34], land: [0.36, 0.9], tilt: -1 };
+export function gbSignCard() {
+  var li = document.createElement('li');
+  li.className = 'gb-note is-tint gb-you';
+  li.setAttribute('aria-hidden', 'true');
+  li.setAttribute('data-gb-you', '');
+  li.style.setProperty('--tilt', GB.tilt + 'deg');
+  li.innerHTML = '<span class="gb-you-h">sign my guestbook</span>'
+    + '<span class="gb-you-box"><svg class="gb-you-svg" viewBox="0 0 160 64" preserveAspectRatio="xMidYMid meet">'
+    + GB_SIGN.map(function (s) { return '<path d="' + s.d + '" pathLength="1" fill="none" stroke="' + s.c + '" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>'; }).join('')
+    + '</svg><span class="mono gb-you-l">draw something →</span><span class="gb-you-dots">'
+    + GB_DOTS.map(function (c) { return '<i style="background:' + c + '"></i>'; }).join('') + '</span></span>'
+    + '<div class="gb-meta mono"><span>— you</span><span>today</span></div>';
+  return li;
+}
+// quadIn with the box's exact (unrounded) size: grid cards are fractional px wide.
+function slotIn(el, ref) {
+  var q = quadIn(el, ref);
+  if (!q) return null;
+  var w = parseFloat(getComputedStyle(el).width) || q.w, h = boxH(el);
+  var ca = Math.cos(q.a * PI / 180), sa = Math.sin(q.a * PI / 180), dw = (w - q.w) / 2, dh = (h - q.h) / 2;
+  return { cx: q.cx + dw * ca - dh * sa, cy: q.cy + dw * sa + dh * ca, w: w, h: h, a: q.a };
+}
+function signNote(x) {
+  var list = x.zs.querySelector('[data-gb-list]');
+  var card = gbSignCard();
+  if (list) list.insertBefore(card, list.firstChild);
+  var fly = inertClone(card);
+  fly.classList.add('tx-o', 'tx-gbfly');
+  fly.removeAttribute('data-gb-you');
+  x.pg.appendChild(fly);
+  var paths = fly.querySelectorAll('path'), head = fly.querySelector('.gb-you-h');
+  var label = fly.querySelector('.gb-you-l'), meta = fly.querySelector('.gb-meta');
+  var R = null, mh = 0;
+  return {
+    hide: [fly],
+    hideCover: true,
+    refresh: function () { R = slotIn(card, x.pg); mh = meta ? boxH(card.querySelector('.gb-meta')) : 0; },
+    destroy: function () { card.remove(); },
+    draw: function (S, op, W, H, k) {
+      if (!R) R = slotIn(card, x.pg);
+      var Hp = boxH(x.panel) / k, pw = x.panel.offsetWidth, ph = boxH(x.panel);
+      // 1. Signing: each stroke reveals over its share of the window (dashoffset 1 -> 0 on a unit pathLength).
+      var sg = seg(op, GB.sign[0], GB.sign[1]);
+      GB_SIGN.forEach(function (s, i) {
+        var p = clamp((sg - s.a) / (s.b - s.a), 0, 1);
+        S.set(paths[i], 'strokeDasharray', '1 1');
+        S.set(paths[i], 'strokeDashoffset', String(+(1 - p).toFixed(4)));
+        S.set(paths[i], 'opacity', p > 0 ? '1' : '0');
+      });
+      S.set(label, 'opacity', String(r2(1 - seg(op, 0.2, 0.34))));
+      // 2. Landing: the note's box (the panel, at 1/k) -> the card's slot (R, page px), one box the whole way.
+      var t = R ? seg(op, GB.land[0], GB.land[1]) : 0, s0 = 1 / k;
+      var Rw = R ? R.w : W, Rh = R ? R.h : Hp, Rx = R ? R.cx : W / 2, Ry = R ? R.cy : Hp / 2, Ra = R ? R.a : 0;
+      var sc = Math.exp(Math.log(s0) * (1 - t));
+      var bw = (W + (Rw - W) * t) / sc, bh = (Hp + (Rh - Hp) * t) / sc;
+      // At t = 0 the box is exactly the panel (bw = pw, bh = ph), unrounded.
+      if (t === 0) { bw = pw; bh = ph; }
+      var cx = W / 2 + (Rx - W / 2) * t, cy = Hp / 2 + (Ry - Hp / 2) * t;
+      var gap = 6 + 6 * t;
+      S.set(fly, 'display', 'flex');
+      S.set(fly, 'width', +bw.toFixed(3) + 'px'); S.set(fly, 'height', +bh.toFixed(3) + 'px');
+      S.set(fly, 'left', +(cx - bw / 2).toFixed(3) + 'px'); S.set(fly, 'top', +(cy - bh / 2).toFixed(3) + 'px');
+      S.set(fly, 'minHeight', '0');
+      S.set(fly, 'padding', r2(22 * t) + 'px');
+      S.set(fly, 'gap', r2(gap) + 'px');
+      S.set(fly, 'transform', 'rotate(' + +(Ra * t - 3 * Math.sin(PI * t)).toFixed(3) + 'deg) scale(' + +sc.toPrecision(8) + ')');
+      S.set(fly, 'boxShadow', t > 0 ? '0 14px 30px color-mix(in srgb, var(--shadow) ' + r2(45 * t) + '%, transparent)' : 'none');
+      S.set(head, 'fontSize', r2(19 + 3 * t) + 'px');
+      // The card's footer (— you / today) grows in under the box; at t = 0 it takes no room (its gap is cancelled).
+      S.set(meta, 'height', r2(mh * t) + 'px'); S.set(meta, 'overflow', 'hidden');
+      S.set(meta, 'marginTop', r2(-gap * (1 - t)) + 'px'); S.set(meta, 'opacity', String(r2(t)));
+      // The card it lands on stays hidden until then; the rest of the guestbook comes in around it.
+      S.set(card, 'visibility', 'hidden');
+      var f = String(r2(seg(op, 0.42, 0.85)));
+      Array.prototype.forEach.call(x.zs.children, function (c) { S.set(c, 'opacity', f); });
+    },
+  };
+}
+
 // ---------------------------------------------------------------- contact: the stamp's envelope opens
 var NS = 'http://www.w3.org/2000/svg';
 function svg(parent, cls) {
@@ -700,10 +797,12 @@ function envelope(x) {
 }
 
 var BUILD = { projects: tama, map: map, writing: book, timeline: doors, photos: photos, guestbook: note, contact: envelope };
+// A/B variants of a builder, picked by URL param (the Looks picker rewrites it and asks zoom-tx.js to set up again).
+var ALT = { guestbook: function () { return /[?&]gb=sign(&|$)/.test(location.search) ? signNote : null; } };
 
 // One object transition per page. Returns { page(op, w, h, cs), destroy() } (cs: the camera's world scale).
 export function objectTx(key, pg, cover) {
-  var mk = BUILD[key];
+  var mk = (ALT[key] && ALT[key]()) || BUILD[key];
   if (!mk || !pg || !pg.querySelector('.zs')) return null;
   var x = context(pg, cover), b = mk(x), S = Styler(), prev = 0;
   function rest(op) {
