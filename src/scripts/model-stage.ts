@@ -300,7 +300,8 @@ function screenOf(s: Slot) {
   s.camera.updateMatrixWorld();
   const g = (scr.geometry as unknown as { parameters: { width: number; height: number } }).parameters;
   const M = new Matrix4().multiplyMatrices(s.camera.projectionMatrix, s.camera.matrixWorldInverse).multiply(scr.matrixWorld);
-  return { m: M.elements.slice(), cw: s.el.offsetWidth, ch: s.el.offsetHeight, w: g.width, h: g.height };
+  const [cw, ch] = slotSize(s);
+  return { m: M.elements.slice(), cw, ch, w: g.width, h: g.height };
 }
 // For the alignment check (scripts/check-tx-align.mjs): the screen as the model's pose is right now (the zoom camera's
 // current progress), computed without drawing, to compare with what the layers show in the same frame.
@@ -310,6 +311,12 @@ function poseNow(s: Slot) {
   const sc = screenOf(s);
   if (back) { s.camera.position.copy(back); s.camera.lookAt(s.controls.target); s.camera.updateMatrixWorld(); }
   return sc;
+}
+
+// A slot's CSS size. World slots use the size measured with their world rect (on load and resize): read from layout
+// inside the camera's frame, after its style writes, it forced a style + layout pass on every draw.
+function slotSize(s: Slot): [number, number] {
+  return s.kind === 'world' && s.wr ? [s.wr.w, s.wr.h] : [s.el.offsetWidth, s.el.offsetHeight];
 }
 
 function kick() { if (!raf) raf = requestAnimationFrame(tick); }
@@ -350,7 +357,7 @@ function tick() {
     // never reallocates canvases mid-flight. They pick up the sharp size for the new zoom once the camera rests.
     // A drag redraws every frame when a draw is cheap, and leaves frames free in between when it is not.
     if (!forced && s.drawn && !s.repaint && (user ? t - s.drawn < Math.min(s.cost * 1.5, 100) - 2 : !spinDue)) continue;
-    const cw = s.el.offsetWidth, ch = s.el.offsetHeight;
+    const [cw, ch] = slotSize(s);
     if (!cw || !ch) continue;
     if (!s.drawn && !s.el.classList.contains('is-live') && firsts++) continue;
     // Device pixels per CSS pixel, stepped to 0.25 so a camera flight does not resize the canvas every frame.

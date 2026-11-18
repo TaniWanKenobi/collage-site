@@ -106,7 +106,17 @@ export function initZoomCamera() {
     var ops = {}; ops[tp.key] = clamp((z - TX.z[0]) / (TX.z[1] - TX.z[0]), 0, 1);
     return { i: i, s: s, cx: 720 + (tp.px - 720) * g, cy: 450 + (tp.py - 450) * g, r: tp.rot * g, ops: ops };
   }
-  function scrollP() { return clamp((window.pageYOffset - trackTop) / (stageH * 1.6), 0, 7); }
+  // Reading the scroll offset brings style and layout up to date first. Read inside the camera's frame, after
+  // anything else's writes (a title's scramble, the nav's indicator, the frame's own style writes), it forced a
+  // full style + layout pass every camera frame: the largest script cost of a fast scroll on a slow CPU. So it is
+  // taken from the scroll event (dispatched at the start of the frame, before any animation-frame callback writes)
+  // and remembered; a scroll the camera makes itself (scrollTo) drops the remembered value for one direct read.
+  var lastP = 0, pos = null;
+  function scrollP() {
+    var y = pos != null ? pos : window.pageYOffset;
+    lastP = clamp((y - trackTop) / (stageH * 1.6), 0, 7);
+    return lastP;
+  }
   function topForP(P) { return trackTop + P * stageH * 1.6; }
 
   function setHud(i) {
@@ -195,7 +205,7 @@ export function initZoomCamera() {
     var tp = PIECES[c.i], a0 = s0(), b0 = Math.min(vw / tp.pw, stageH / tp.ph);
     var prog = b0 > a0 * 1.001 ? clamp(Math.log(c.s / a0) / Math.log(b0 / a0), 0, 1) : 0;
     // still: this frame is where the scroll smoothing ends (its final snap), so 3D slots can draw sharp now.
-    var cam = { s: c.s, open: open, zoom: zn, flying: !!fl, cx: c.cx, cy: c.cy, r: c.r, vw: vw, h: stageH, key: tp.key, prog: prog, p: sp, still: !fl && !bl && sp === scrollP() };
+    var cam = { s: c.s, open: open, zoom: zn, flying: !!fl, cx: c.cx, cy: c.cy, r: c.r, vw: vw, h: stageH, key: tp.key, prog: prog, p: sp, still: !fl && !bl && sp === lastP };
     window.__zoomCam = cam;
     window.dispatchEvent(new CustomEvent('zoomcam', { detail: cam }));
     // URL follows the view: a section route while its page is open, the home route at the overview.
@@ -298,6 +308,7 @@ export function initZoomCamera() {
   function jumpScroll(P) {
     var top = Math.round(topForP(P));
     try { window.scrollTo({ top: top, left: 0, behavior: 'instant' }); } catch (err) { window.scrollTo(0, top); }
+    pos = null;
     sp = scrollP();
     applyCam(camAtP(sp));
   }
@@ -317,7 +328,7 @@ export function initZoomCamera() {
     bl = { from: cur, t0: now(), dur: 320 };
     kick();
   }
-  window.addEventListener('scroll', function () { if (fl) cancelFlight(); kick(); }, { passive: true });
+  window.addEventListener('scroll', function () { pos = window.pageYOffset; if (fl) cancelFlight(); kick(); }, { passive: true });
   window.addEventListener('wheel', function () { autoStop(); cancelFlight(); }, { passive: true });
   window.addEventListener('touchstart', function () { autoStop(); cancelFlight(); }, { passive: true });
   window.addEventListener('keydown', function (e) {
@@ -361,6 +372,7 @@ export function initZoomCamera() {
     }
     if (hold) auto.y = holdY;
     try { window.scrollTo({ top: auto.y, left: 0, behavior: 'instant' }); } catch (err) { window.scrollTo(0, auto.y); }
+    pos = null;
     if (hold) { auto.y = window.pageYOffset; autoHold(ORDER[k]); return; }
     // Track what the browser actually stored (it may round), so the drift check above only sees outside moves.
     auto.y = Math.abs(window.pageYOffset - auto.y) < 1 ? auto.y : window.pageYOffset;
@@ -464,6 +476,7 @@ export function initZoomCamera() {
     track.style.height = f(stageH * (1 + 7 * 1.6)) + 'px';
     stage.style.height = stageH + 'px';
     if (phWorld) phWorld.style.transform = 'scale(' + f(vw / 1440) + ')';
+    pos = null;
     trackTop = window.pageYOffset + track.getBoundingClientRect().top;
     if (isPhone()) return;
     extend();

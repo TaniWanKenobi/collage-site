@@ -450,7 +450,7 @@ function doors(x) {
       // The art's box on the panel (they share the sticker as offset parent), panel px.
       if (!art || !art.offsetWidth) return;
       var ax = art.offsetLeft - x.panel.offsetLeft, ay = art.offsetTop - x.panel.offsetTop, aw = art.offsetWidth, ah = art.offsetHeight;
-      var pw = x.panel.offsetWidth, sx = DOOR.split * aw, cx = pw / 2, cy = boxH(x.panel) / 2;
+      var pw = x.pw, sx = DOOR.split * aw, cx = pw / 2, cy = x.ph / 2;
       // Camera scale cs (screen px per panel px). Past the scale the trophy had when the transition began (cs0: the
       // camera's at op 0) the halves stop growing with it: their scale eases smoothly (same rate at cs0, no kink) into
       // a ceiling DOOR.grow above cs0, so the art is never blown up to where its halftone dots show.
@@ -543,7 +543,7 @@ function photos(x) {
       S.set(rig, 'width', W + 'px'); S.set(rig, 'height', H + 'px');
       if (!meas) return;
       // The panel's window in page px: as wide as the page, as tall as the panel (the page may be taller or shorter).
-      var Hp = boxH(x.panel) / k;
+      var Hp = x.ph / k;
       // It lands on the polaroid's window as it really lies in the album, tilt included.
       var q = seg(op, 0.12, 0.84), R = meas.r;
       var fw = W + (R.w - W) * q, fh = Hp + (R.h - Hp) * q;
@@ -707,11 +707,15 @@ function envelope(x) {
 
 var BUILD = { projects: tama, map: map, writing: book, timeline: doors, photos: photos, guestbook: note, contact: envelope };
 
+// A window resize re-lays the panels out: each page re-measures its panel on its next frame.
+var resized = 0;
+if (typeof window !== 'undefined') window.addEventListener('resize', function () { resized++; });
+
 // One object transition per page. Returns { page(op, w, h, cs), destroy() } (cs: the camera's world scale).
 export function objectTx(key, pg, cover) {
   var mk = BUILD[key];
   if (!mk || !pg || !pg.querySelector('.zs')) return null;
-  var x = context(pg, cover), b = mk(x), S = Styler(), prev = 0;
+  var x = context(pg, cover), b = mk(x), S = Styler(), prev = 0, sized = -1;
   function rest(op) {
     S.reset();
     if (b.rest) b.rest(op);
@@ -729,14 +733,18 @@ export function objectTx(key, pg, cover) {
       // Starting from rest (either end): refresh clones / measurements so they match the page as it is now.
       // Also at set points on the way in, for content that loads late (the Places map's tiles).
       var again = (b.refreshAt || []).some(function (t) { return prev < t && op >= t; });
-      if (((prev <= 0 || prev >= 1) || again) && b.refresh) b.refresh();
+      var start = prev <= 0 || prev >= 1;
+      if ((start || again) && b.refresh) b.refresh();
+      // The panel's laid-out size, measured when the transition starts (and after a resize), not every frame: read
+      // after the frame's style writes (the camera's, the other pages'), it forced a style + layout pass per page.
+      if (start || !x.pw || sized !== resized) { x.pw = x.panel.offsetWidth; x.ph = boxH(x.panel); sized = resized; }
       prev = op;
       if (!pg.classList.contains('tx-obj-on')) pg.classList.add('tx-obj-on');
-      var k = x.panel.offsetWidth / W;
+      var k = x.pw / W;
       // The page is laid out at the screen's shape and scaled to the panel's width, so unless the screen is 16:10 it
       // is shorter or taller than the panel (the piece's art). Hs: the sheet the builders draw on, exactly the
       // panel; a taller page opens out below it only at the very end (a shorter one is extended with its own paper).
-      var Hp = x.Hp = boxH(x.panel) / k;
+      var Hp = x.Hp = x.ph / k;
       x.Hs = H > Hp ? Hp + (H - Hp) * seg(op, 0.85, 1) : Hp;
       S.set(pg, 'opacity', '1');
       S.set(x.zs, 'minHeight', x.Hs > H ? r2(x.Hs) + 'px' : '');
