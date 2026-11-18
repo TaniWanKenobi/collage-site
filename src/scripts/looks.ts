@@ -1,8 +1,8 @@
 // "Looks" picker (temporary, lives in the A/B panel): switches the URL-driven variants — section nav (?nav=),
 // section transition (?tx=), guestbook transition (?gb=), shader background (?bg=), music (?music=), whoosh (?whoosh=) and scroll smoothing
-// (?smooth=), colour theme (?theme=) and the photo's cropped edge (?edge=) — live, in place. A pick rewrites the query (replaceState, so the link and a reload keep the look),
+// (?smooth=), colour theme (?theme=), the photo's cropped edge (?edge=) and the pieces' hover (?hover=) — live, in place. A pick rewrites the query (replaceState, so the link and a reload keep the look),
 // then sends a window "looks:change" event { key, value } that the module concerned applies at once
-// (nav-styles.ts, zoom-camera.js for tx + smooth, shader-bg.ts, sound.ts, theme.ts). Modules that load only when their
+// (nav-styles.ts, zoom-camera.js for tx + smooth, hover-preview.js for hover, shader-bg.ts, sound.ts, theme.ts). Modules that load only when their
 // param is set are imported first. Remove with the A/B tool.
 
 import { PRESETS as THEMES, parseColors, customSpec, THEME_DEF, ORIGINAL } from './theme-core';
@@ -29,6 +29,8 @@ const GROUPS: Group[] = [
   { key: 'edge', label: 'Photo edge', def: '', opts: [
     ['', 'as is'], ['tape', 'washi tape'], ['torn', 'torn'], ['fade', 'fade out'], ['dots', 'halftone'],
     ['ticket', 'ticket'], ['cut', 'cut here'], ['peel', 'peel'], ['frame', 'frame']] },
+  // Hovering a piece: lift + tilt, or play the start of its own object transition (hover-preview.js).
+  { key: 'hover', label: 'Hover', def: '', opts: [['', 'tilt'], ['preview', 'preview']] },
   // Settled and no longer picked here (their URL params still work): nav = dock + thread, bg = ripple,
   // Spotify card = embed (disc on light themes), whoosh = swoop at 200 ms / 100 %, UI sound = tick.
   { key: 'smooth', label: 'Scroll smoothing', def: '', opts: [] }, // rendered as a slider (smoothControl)
