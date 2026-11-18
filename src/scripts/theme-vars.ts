@@ -16,11 +16,12 @@ export const CSS_VAR: Record<Role, string> = {
   muted: '--muted', onSurface: '--on-surface', paper: '--paper', ink: '--ink', ink2: '--ink-2', inkSurface: '--ink-surface',
 };
 
-// Same values as global.css :root (the default look, no overrides).
+// Same values as global.css :root: the default theme (THEME_DEF, olive) resolved by theme-core.ts. The bake check
+// (scripts/bake-theme-default.mjs --check, run before every build) fails if these drift from THEME_DEF.
 export const DEFAULT_THEME: Theme = {
-  bg: '#0D160B', bg2: '#172315', line: '#263424', shadow: '#040803', surface: '#564D80', surfaceDeep: '#3F3862',
-  deco: '#8F86C0', accent: '#C2F970', accentInk: '#C2F970', onAccent: '#0D160B', text: '#EFFDD8', muted: '#A8B595',
-  onSurface: '#EFFDD8', paper: '#EFFDD8', ink: '#0D160B', ink2: '#4A5640', inkSurface: '#564D80',
+  bg: '#282737', bg2: '#31313F', line: '#3F3E4B', shadow: '#0C0C11', surface: '#7E8987', surfaceDeep: '#646C6F',
+  deco: '#C2CFB2', accent: '#8DB580', accentInk: '#8DB580', onAccent: '#282737', text: '#E4EADB', muted: '#A2A6A2',
+  onSurface: '#1E1E2A', paper: '#DDD1C7', ink: '#282737', ink2: '#5B565C', inkSurface: '#515856',
 };
 
 /** Is a theme on right now? (theme.ts sets data-theme on <html>; the head script does too, before first paint.) */

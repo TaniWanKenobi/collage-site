@@ -19,7 +19,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { worldRect, onScreen } from './slot-view.js';
 import { prepare, applyStyle, contactBlob, setLineFade, setThemeColors, setBlobColor, DEFAULT_STYLE } from './toon.js';
-import { readTheme, onTheme, themed, rgbOf, rgba, type Theme } from './theme-vars';
+import { readTheme, onTheme, rgbOf, rgba, DEFAULT_THEME, type Theme } from './theme-vars';
 
 type Kind = 'world' | 'page' | 'flow';
 // key/prog: which piece the camera is heading for, and how far into it (0 = overview, 1 = landed).
@@ -50,18 +50,19 @@ const SHADOW = {
   hover: { dy: 24, blur: 22, a: 0.55, glow: 18, glowA: 0.18 }, // was ...(0 24px 22px rgba(4,8,3,.55)) drop-shadow(0 0 18px rgba(194,249,112,.18))
   ms: 250,
 };
-// Colour theme (scripts/theme.ts): the toon materials, the contact blob and the drawn shadow/glow follow it.
-// On onyx the shadow colour is barely darker than the page. On a theme's lighter page it shows much more, so the drawn
-// shadow is lighter (shadowK) and the contact blob kept near-invisible, as on onyx (the model's frame clips the blob,
-// which would show as a hard edge).
-let shadowRgb = '4,8,3', glowRgb = '194,249,112', shadowK = 1;
-function useTheme(c: Theme, on: boolean) {
+// Colour theme (scripts/theme.ts; there is always one, THEME_DEF by default): the toon materials, the contact blob and
+// the drawn shadow/glow follow it. The models' baked vertex colours are the site's old palette (toon.js REF), only ever
+// shown remapped onto the theme. The page is light enough for the shadow colour to show clearly, so the drawn shadow is
+// lighter (shadowK) and the contact blob kept faint (the model's frame clips the blob, which would show as a hard edge).
+// Keep the blob alpha in step with scripts/models/render.html (the posters).
+let shadowRgb = rgbOf(DEFAULT_THEME.shadow).join(','), glowRgb = rgbOf(DEFAULT_THEME.accent).join(','), shadowK = 0.8;
+function useTheme(c: Theme) {
   const light = document.documentElement.getAttribute('data-theme-mode') === 'light';
-  setThemeColors(on ? { accent: c.accent, surface: c.surface, bg: c.bg } : null);
+  setThemeColors({ accent: c.accent, surface: c.surface, bg: c.bg });
   shadowRgb = rgbOf(c.shadow).join(',');
   glowRgb = rgbOf(c.accent).join(',');
-  shadowK = !on ? 1 : light ? 0.55 : 0.8;
-  setBlobColor(rgba(c.shadow, !on ? 0.55 : light ? 0.07 : 0.2));
+  shadowK = light ? 0.55 : 0.8;
+  setBlobColor(rgba(c.shadow, light ? 0.07 : 0.2));
 }
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const hoverAmt = (s: Slot, t: number) => {
@@ -143,8 +144,8 @@ function init(): boolean {
     kick();
   }, { rootMargin: '100px' });
   window.addEventListener('zoomcam', onCam);
-  useTheme(readTheme(), themed());
-  onTheme((c, d) => { useTheme(c, !!d.spec); slots.forEach((s) => { s.repaint = true; }); kick(); });
+  useTheme(readTheme());
+  onTheme((c) => { useTheme(c); slots.forEach((s) => { s.repaint = true; }); kick(); });
   window.addEventListener('resize', () => { slots.forEach((s) => { if (s.kind === 'world') s.wr = worldRect(s.el); }); kick(); });
   document.addEventListener('visibilitychange', kick);
   const wake = () => { lastInput = performance.now(); kick(); };

@@ -1,26 +1,23 @@
-// Bake the collage photo's lime sticker outline and soft drop shadow into the image itself.
+// Bake the collage photo's sticker outline (the theme's accent) and soft drop shadow into the image itself.
 // They used to be a five-step CSS `filter: drop-shadow(...)` chain on .gr-me img, which the browser re-ran on
 // every repaint of the zoomed collage (the costliest single paint item on scroll). This reproduces that chain:
-//   4 x drop-shadow(±3px, lime) applied in sequence = the silhouette dilated by {-3,0,3}² px, in lime;
-//   then drop-shadow(0 18px 26px rgba(4,8,3,.65)) of that = blurred (sigma 13px) dark copy 18px lower.
+//   4 x drop-shadow(±3px, accent) applied in sequence = the silhouette dilated by {-3,0,3}² px, in the accent;
+//   then drop-shadow(0 18px 26px <shadow>) of that = blurred (sigma 13px) dark copy 18px lower.
 // Output is 2 image px per CSS px, padded so the shadow fits: 30px left/right, 10px top, 50px bottom.
-// Usage (repo root): node scripts/bake-photo-outline.mjs   -> public/tanishq-grape-cut.{avif,webp,png} (the original lime look)
-// The default colour theme's copy (tanishq-grape-cut-def.*, painted on first load) is baked through bakePhoto() by
-// scripts/bake-theme-default.mjs (npm run bake:theme).
+// The shipped copy (tanishq-grape-cut-def.*, in the default colour theme) is baked through bakePhoto() by
+// scripts/bake-theme-default.mjs (npm run bake:theme); other themes redo the same bake live (scripts/theme-images.ts).
 import sharp from 'sharp';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const SRC = 'public/tanishq-grape.png';
-const OUT = 'public/tanishq-grape-cut';
 const R = 2; // image px per CSS px
 const CSS_H = 470; // displayed photo height in CSS px (.gr-me is 470px tall)
 const PAD = { l: 30, r: 30, t: 10, b: 50 }; // CSS px
-const LIME = [0xc2, 0xf9, 0x70];
-const SHADOW = { dy: 18, sigma: 13, rgb: [4, 8, 3], a: 0.65 };
+const SHADOW = { dy: 18, sigma: 13, a: 0.65 };
 
 /** outline, shadowRgb: [r, g, b]. recolour(px): optional, maps the scaled photo's RGBA pixels in place (a theme's gradient map). */
-export async function bakePhoto({ out: OUT = 'public/tanishq-grape-cut', outline = LIME, shadowRgb = SHADOW.rgb, shadowA = SHADOW.a, recolour = null } = {}) {
+export async function bakePhoto({ out: OUT, outline, shadowRgb, shadowA = SHADOW.a, recolour = null }) {
 const ph = CSS_H * R;
 const photo = await sharp(SRC).resize({ height: ph, kernel: 'lanczos3' }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
 const pw = photo.info.width;
@@ -47,7 +44,7 @@ const dyPx = SHADOW.dy * R;
 for (let y = dyPx; y < H; y++) for (let x = 0; x < W; x++) shifted[y * W + x] = Math.round(D[(y - dyPx) * W + x] * 255);
 const blurred = await sharp(shifted, { raw: { width: W, height: H, channels: 1 } }).blur(SHADOW.sigma * R).extractChannel(0).raw().toBuffer(); // blur() hands back 3 channels
 
-// Composite (premultiplied "over"): shadow, then the lime outline, then the photo.
+// Composite (premultiplied "over"): shadow, then the outline, then the photo.
 const out = Buffer.alloc(W * H * 4);
 for (let i = 0; i < W * H; i++) {
   let r = 0, g = 0, b = 0, a = 0;
@@ -65,4 +62,4 @@ await img().png({ compressionLevel: 9, palette: true, quality: 90 }).toFile(OUT 
 return { width: W, height: H, cssWidth: W / R, cssHeight: H / R, photoCssWidth: pw / R, out: path.basename(OUT) };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) console.log(JSON.stringify(await bakePhoto()));
+if (import.meta.url === pathToFileURL(process.argv[1]).href) console.log('Bake the photo with: npm run bake:theme (scripts/bake-theme-default.mjs)');

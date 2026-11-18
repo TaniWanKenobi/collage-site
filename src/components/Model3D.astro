@@ -54,11 +54,13 @@ const label = `${m.title} 3D model`;
   .m3d-canvas:active { cursor: grabbing; }
   .m3d.is-live .m3d-canvas { opacity: 1; }
   .m3d.is-live .m3d-poster { opacity: 0; }
-  /* The posters are stills of the original lime look. In a colour theme a live slot shows nothing until the model's first
-     frame, already in the theme's colours (model-stage.ts reads them from the CSS vars the head script sets), fades in.
-     Posters stay where no live model follows: reduced motion, no WebGL, a failed load, and the phone slots. */
+  /* The posters are stills rendered in the default theme and in every preset (npm run bake:theme; scripts/theme-images.ts
+     swaps in the theme's copy, hidden by data-recolour until then), so the live model's first frame replaces them with
+     no jump. A custom theme has no copies (data-poster-off): there a live slot shows nothing until the model's first
+     frame, already in the theme's colours, fades in. Posters stay where no live model follows: reduced motion, no
+     WebGL, a failed load, and the phone slots. */
   @media (prefers-reduced-motion: no-preference) {
-    :global(html[data-theme]) .m3d:is(.m3d--world, .m3d--page):not(.is-live, .no-webgl, .is-missing) .m3d-poster { opacity: 0; }
+    :global(html[data-poster-off]) .m3d:is(.m3d--world, .m3d--page):not(.is-live, .no-webgl, .is-missing) .m3d-poster { opacity: 0; }
   }
 
   .m3d--world, .m3d--poster { position: absolute; }

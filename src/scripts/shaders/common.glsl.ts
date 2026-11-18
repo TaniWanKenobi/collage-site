@@ -11,7 +11,7 @@ uniform vec2 u_pan;
 out vec4 o_col;
 
 // Palette (sRGB 0..1), set by shader-bg.ts from the colour theme (scripts/theme-vars.ts): ONYX = bg, ONYX2 = bg-2,
-// LIME = accent, TINT = text, LAV = deco (use sparingly). Default theme: #0D160B, #172315, #C2F970, #EFFDD8, #8F86C0.
+// LIME = accent, TINT = text, LAV = deco (use sparingly). Default theme (olive): #282737, #31313F, #8DB580, #E4EADB, #C2CFB2.
 uniform vec3 ONYX, ONYX2, LIME, TINT, LAV;
 
 // Pointer (variants with a "pointer" kind; shader-bg.ts eases these): u_ptr = pointer in canvas px, u_pk = strength

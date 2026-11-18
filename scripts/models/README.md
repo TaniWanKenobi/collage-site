@@ -41,11 +41,10 @@ node scripts/models/optimize-glb.mjs C:\path\to\in.glb public\models\sprig.glb -
 node scripts/models/render.mjs sprig --az 20 --el 38 --fit 0.8
 ```
 
-Collage posters must match the live slot exactly so the 3D model takes over with no jump: same angles, `--fit` = 1 / the slot's `fill`, and `--w`/`--h` in the slot's aspect (3x its CSS size). The two in use:
+Site posters must match the live slot exactly so the 3D model takes over with no jump: same angles, `--fit` = 1 / the slot's `fill`, and `--w`/`--h` in the slot's aspect (3x its CSS size). They are also in the live model's colours, so they are rendered in a colour theme (`--theme <preset>`, as `model-stage.ts` draws it). The four in use (`ice3dp-collage`, `tamagotchi-front`, `ice3dp`, `tamagotchi`) are listed with their cameras in `POSTERS` in `scripts/bake-theme-default.mjs`, and `npm run bake:theme` renders them all: in the default theme at `public/models/<poster>.webp`, and in every other preset at `public/models/themed/<poster>.<preset>.webp` (`src/scripts/theme-images.ts` swaps those in). Re-run it after changing a model, `toon.js`, a preset or a slot's camera. One by hand:
 
 ```powershell
-node scripts/models/render.mjs tamagotchi --az -18 --el 8 --fit 0.8696 --w 735 --h 705 --upright --out tamagotchi-front.webp
-node scripts/models/render.mjs ice3dp --az 35 --el 18 --fit 0.9091 --w 720 --h 840 --out ice3dp-collage.webp
+node scripts/models/render.mjs tamagotchi --az -18 --el 8 --fit 0.8696 --w 735 --h 705 --upright --theme olive --out tamagotchi-front.webp
 ```
 
 `--longest` is the target length of the longest side in meters (`0` keeps the source scale).

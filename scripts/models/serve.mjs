@@ -1,8 +1,8 @@
 // Tiny static server for headless model renders (scripts/models/render.html).
 // Usage: node scripts/models/serve.mjs [port]   (default 4390; serves the repo root)
-// POST /__save?name=<file>.webp writes the request body to public/models/<file>.webp.
+// POST /__save?name=[<dir>/]<file>.webp writes the request body to public/models/[<dir>/]<file>.webp.
 import http from 'node:http';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -15,9 +15,11 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   try {
     if (req.method === 'POST' && url.pathname === '/__save') {
-      const name = path.basename(url.searchParams.get('name') || '');
-      if (!/^[\w.-]+\.webp$/.test(name)) { res.writeHead(400).end('bad name'); return; }
+      // a file name, or one sub-folder and a file name (themed/x.webp)
+      const name = url.searchParams.get('name') || '';
+      if (!/^(\w+\/)?[\w.-]+\.webp$/.test(name)) { res.writeHead(400).end('bad name'); return; }
       const chunks = []; for await (const c of req) chunks.push(c);
+      await mkdir(path.dirname(path.join(OUT, name)), { recursive: true });
       await writeFile(path.join(OUT, name), Buffer.concat(chunks));
       res.writeHead(200).end('ok'); return;
     }

@@ -1,26 +1,27 @@
-/* Colour roles. The default theme is the grape palette below; scripts/theme.ts (?theme=, the Looks picker) overrides
+/* Colour roles. The default theme is olive (THEME_DEF in scripts/theme-core.ts, resolved there; the same values as
+   DEFAULT_THEME in scripts/theme-vars.ts, which the build checks). scripts/theme.ts (?theme=, the Looks picker) overrides
    these on <html> and sets html[data-theme-mode="light|dark"]. Every colour on the site is one of these roles (alpha
    variants via color-mix(in srgb, var(--role) N%, transparent)), so a theme recolours everything at once.
-   Default contrast pairs (WCAG): text/bg 17:1, accent/bg 15:1, on-accent/accent 15:1, on-surface/surface 7.2:1,
-   ink-surface/paper 7.2:1, muted/bg 8.6:1. Never use surface as text on bg; muted is for secondary text on bg/bg-2. */
+   Contrast (WCAG, enforced by theme-core.ts resolve()): text >= 7:1 on bg and bg-2, muted/deco/accent-ink >= 4.5:1,
+   accent >= 3:1, text on paper/accent/surface >= 4.5:1. Never use surface as text on bg; muted is for secondary text on bg/bg-2. */
 :root {
-  --bg: #0D160B;            /* page background (onyx) */
-  --bg-2: #172315;          /* raised panels, section pages */
-  --line: #263424;          /* hairlines */
-  --shadow: #040803;        /* shadows */
-  --surface: #564D80;       /* coloured surfaces (grape) */
-  --surface-deep: #3F3862;  /* photo placeholders */
-  --deco: #8F86C0;          /* decorative lines (5.6:1 on bg) */
-  --accent: #C2F970;        /* accent fills, rings, marks (lime) */
-  --accent-ink: #C2F970;    /* accent as text on bg / bg-2 */
-  --on-accent: #0D160B;     /* text on accent */
-  --text: #EFFDD8;          /* body text on bg */
-  --muted: #A8B595;         /* secondary text on bg */
-  --on-surface: #EFFDD8;    /* text on surface */
-  --paper: #EFFDD8;         /* paper cards, notes, polaroids */
-  --ink: #0D160B;           /* text on paper */
-  --ink-2: #4A5640;         /* secondary text on paper */
-  --ink-surface: #564D80;   /* surface-coloured text and lines on paper */
+  --bg: #282737;            /* page background */
+  --bg-2: #31313F;          /* raised panels, section pages */
+  --line: #3F3E4B;          /* hairlines */
+  --shadow: #0C0C11;        /* shadows */
+  --surface: #7E8987;       /* coloured surfaces */
+  --surface-deep: #646C6F;  /* photo placeholders */
+  --deco: #C2CFB2;          /* decorative lines */
+  --accent: #8DB580;        /* accent fills, rings, marks */
+  --accent-ink: #8DB580;    /* accent as text on bg / bg-2 */
+  --on-accent: #282737;     /* text on accent */
+  --text: #E4EADB;          /* body text on bg */
+  --muted: #A2A6A2;         /* secondary text on bg */
+  --on-surface: #1E1E2A;    /* text on surface */
+  --paper: #DDD1C7;         /* paper cards, notes, polaroids */
+  --ink: #282737;           /* text on paper */
+  --ink-2: #5B565C;         /* secondary text on paper */
+  --ink-surface: #515856;   /* surface-coloured text and lines on paper */
   /* old names, still used by the lab pages */
   --onyx: var(--bg); --onyx-2: var(--bg-2); --onyx-3: var(--line); --shade: var(--shadow); --grape: var(--surface);
   --grape-deep: var(--surface-deep); --grape-lite: var(--deco); --lime: var(--accent); --lime-tint: var(--text);
@@ -58,10 +59,10 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--accent); outlin
    filter chain they were re-run on every repaint of the zoomed world. The image is padded 30px left/right,
    10px top and 50px bottom (CSS px) around the 228x470 photo, so it hangs out of .gr-me by that much. */
 .gr-me img { display: block; width: 288px; height: 530px; margin: -10px 0 0 -30px; max-width: none; }
-/* The collage's baked images (photo, stickers, map card) ship in the default theme (npm run bake:theme). Opened in another
+/* The collage's baked images (photo, stickers, map card, 3D model posters) ship in the default theme (npm run bake:theme). Opened in another
    theme, the head script in layouts/Base.astro sets data-recolour and they stay hidden until scripts/theme-images.ts has
    swapped in that theme's copies, so the default theme's images never flash first. */
-html[data-recolour] .gr-me img, html[data-recolour] img.sticker-art { visibility: hidden; }
+html[data-recolour] .gr-me img, html[data-recolour] img.sticker-art, html[data-recolour] img.m3d-poster { visibility: hidden; }
 html[data-recolour] .mapcard { background-image: none !important; }
 /* "Photo edge" A/B (?edge=, Looks picker; markup in components/collage/MePhoto.astro). The source photo crops his
    back with a straight vertical edge: .gr-me x=228 from y~195 to the bottom (img x=258, outline to 261, from img

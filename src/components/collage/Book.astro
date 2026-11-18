@@ -3,8 +3,8 @@
 // so the camera flies into the book and the Blog page fades in there.
 // Art: src/assets/collage/book.webp (source: Dreamstime).
 import ZoomPage from '../sections/ZoomPage.astro';
-import book from '../../assets/collage/book-shadow-def.webp'; // the default theme's bake (npm run bake:theme) of bookLime
-import bookLime from '../../assets/collage/book-shadow.webp'; // drop shadow baked in: scripts/collage/bake-sticker-shadow.mjs
+import book from '../../assets/collage/book-shadow-def.webp'; // the default theme's bake (npm run bake:theme) of bookOrig
+import bookOrig from '../../assets/collage/book-shadow.webp'; // drop shadow baked in: scripts/collage/bake-sticker-shadow.mjs; only the input of the theme recolour (scripts/theme-images.ts), never shown
 interface Props { mode: 'desk' | 'phone' }
 const desk = Astro.props.mode === 'desk';
 const PANEL_W = 96;
@@ -14,7 +14,7 @@ const attrs = desk
 const Tag = desk ? 'div' : 'a';
 ---
 <Tag class="zp sticker" {...attrs} style="left: calc(1043px + var(--ex, 0px) * 0.8); top: 122px; width: 160px; height: 155px; transform: rotate(-4deg)">
-<img class="sticker-art" src={book.src} data-lime={bookLime.src} alt="" width="204" height="199" draggable="false" />
+<img class="sticker-art" src={book.src} data-orig={bookOrig.src} alt="" width="204" height="199" draggable="false" />
 <div class="zpanel" style="position: absolute; left: 35px; top: 23px; width: 96px; height: 60px">
 {desk && <ZoomPage section="writing" panelWidth={PANEL_W} />}
 </div>

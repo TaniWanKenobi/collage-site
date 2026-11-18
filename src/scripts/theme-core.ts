@@ -130,7 +130,7 @@ export function autoSpec(cols: string[]): Spec {
   return { mode: light ? 'light' : 'dark', bg, accent, surface, paper, deco };
 }
 
-/** '?theme=' value -> theme, or null for the default look. Accepts a preset name or "custom:HEX-HEX-HEX". */
+/** '?theme=' value -> theme, or null if it names none (callers fall back to THEME_DEF). Accepts a preset name or "custom:HEX-HEX-HEX". */
 export function themeFor(value: string | null): { spec: string; name: string; colors: Theme; mode: 'light' | 'dark' } | null {
   if (!value) return null;
   const p = PRESETS.find((x) => x.name === value);
@@ -143,8 +143,8 @@ export function themeFor(value: string | null): { spec: string; name: string; co
   }
   return null;
 }
-// The theme with no ?theme= param (for now). 'lime' is the original palette (global.css :root, no overrides).
+// The theme with no ?theme= param, and the fallback for one that names no theme. Its colours are also the base palette
+// (global.css :root, DEFAULT_THEME in theme-vars.ts; scripts/bake-theme-default.mjs --check keeps them in step).
 export const THEME_DEF = 'olive';
-export const ORIGINAL = 'lime';
 export const customSpec = (cols: string[]) => 'custom:' + cols.map((c) => c.slice(1)).join('-');
 export { DEFAULT_THEME };

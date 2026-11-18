@@ -5,8 +5,7 @@
 // (nav-styles.ts, zoom-camera.js for tx + smooth, hover-preview.js for hover, shader-bg.ts, sound.ts, theme.ts). Modules that load only when their
 // param is set are imported first. Remove with the A/B tool.
 
-import { PRESETS as THEMES, parseColors, customSpec, THEME_DEF, ORIGINAL } from './theme-core';
-import { DEFAULT_THEME } from './theme-vars';
+import { PRESETS as THEMES, parseColors, customSpec, THEME_DEF } from './theme-core';
 
 type Slider = { min: number; max: number; step: number; unit: string; hint?: string };
 type Group = { key: string; label: string; opts: [string, string][]; def: string; slider?: Slider };
@@ -282,7 +281,6 @@ function themeControl() {
     row.append(b);
     return b;
   };
-  chip(ORIGINAL, 'lime', [DEFAULT_THEME.bg, DEFAULT_THEME.surface, DEFAULT_THEME.accent]); // the original :root palette (no overrides)
   for (const p of THEMES) chip(p.name, p.label, p.palette);
   const mine = chip('', 'custom', []); // shows the pasted palette while one is on
   mine.hidden = true;

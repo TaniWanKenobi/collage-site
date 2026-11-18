@@ -12,7 +12,7 @@
 // (the water drop's WebGL context is released with WEBGL_lose_context).
 
 import { spring, stretch, GOO_K, GOO_C, initNavStyle, own, listen, navGen } from './nav-styles';
-import { readTheme, themed, rgbOf } from './theme-vars';
+import { readTheme, rgbOf } from './theme-vars';
 
 const isSafari = () => /Safari/.test(navigator.userAgent) && !/Chrome|Chromium|Edg|OPR/.test(navigator.userAgent);
 const urlBackdrop = () => typeof CSS !== 'undefined' && (CSS.supports('backdrop-filter', 'url(#x)') || CSS.supports('-webkit-backdrop-filter', 'url(#x)'));
@@ -101,10 +101,8 @@ ${disp(scale - ab, 'dB')}<feColorMatrix in="dB" type="matrix" values="0 0 0 0 0 
 }
 
 /* ---------------- water drop (gughigug), vertical ---------------- */
-// Drop colours (sRGB 0..1): its shadow, body tint and rim. The default theme keeps the original lime values; a colour
-// theme (scripts/theme.ts) derives them from its accent and page background.
+// Drop colours (sRGB 0..1): its shadow, body tint and rim, from the theme's (scripts/theme.ts) accent and page background.
 function waterColors() {
-  if (!themed()) return { sh: [0.01, 0.05, 0.01], tint: [0.78, 0.98, 0.52], lc: [0.45, 0.75, 0.16] };
   const c = readTheme(), f = (h: string, k: number, to: number) => rgbOf(h).map((v) => (v / 255) * (1 - k) + to * k);
   return { sh: f(c.bg, 0.4, 0), tint: f(c.accent, 0.25, 1), lc: f(c.accent, 0.3, 0) };
 }

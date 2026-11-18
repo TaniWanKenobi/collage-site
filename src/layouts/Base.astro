@@ -46,6 +46,7 @@ const base =import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : 
   <script is:inline define:vars={{ def: THEME_DEF_PAINT, presets: THEME_PRESETS, baked: BAKED_SPEC }}>
     try {
       var de = document.documentElement, tq = new URLSearchParams(location.search).get('theme') || def.spec;
+      if (tq !== def.spec && !presets[tq] && tq.indexOf('custom:') !== 0) tq = def.spec; // names no theme: the default (theme.ts does the same)
       if (tq !== baked) de.setAttribute('data-recolour', '');
       var ts = tq === def.spec ? def : presets[tq] || JSON.parse(localStorage.getItem('theme-vars') || 'null');
       if (ts && ts.spec === tq) { de.style.cssText += ';' + ts.css; de.setAttribute('data-theme', ts.name); de.setAttribute('data-theme-mode', ts.mode); }
@@ -96,7 +97,7 @@ const base =import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : 
   <script>import '../scripts/ab'; import '../scripts/looks';</script>
   <!-- ?bg=<name>|flat: shader background (scripts/shader-bg.ts); no param = ripple (for now). -->
   <script>import('../scripts/shader-bg');</script>
-  <!-- ?theme=<preset|custom:HEX-HEX-HEX|lime>: colour theme (scripts/theme.ts); no param = THEME_DEF. -->
+  <!-- ?theme=<preset|custom:HEX-HEX-HEX>: colour theme (scripts/theme.ts); no param (or one naming no theme) = THEME_DEF. -->
   <script>import('../scripts/theme'); // always: the default theme (olive, for now) is a theme too</script>
   <!-- Sounds (scripts/sound.ts): ?music=<track>, ?sfx=<set> (default tick), ?whoosh=<kind> (default air). -->
   <script>import('../scripts/sound'); // tick UI sounds + click whoosh are on by default (?sfx=off / ?whoosh=off)</script>
