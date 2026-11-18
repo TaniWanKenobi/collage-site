@@ -58,6 +58,49 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--accent); outlin
    filter chain they were re-run on every repaint of the zoomed world. The image is padded 30px left/right,
    10px top and 50px bottom (CSS px) around the 228x470 photo, so it hangs out of .gr-me by that much. */
 .gr-me img { display: block; width: 288px; height: 530px; margin: -10px 0 0 -30px; max-width: none; }
+/* "Photo edge" A/B (?edge=, Looks picker; markup in components/collage/MePhoto.astro). The source photo crops his
+   back with a straight vertical edge: .gr-me x=228 from y~195 to the bottom (img x=258, outline to 261, from img
+   y~200; the map scrap hides it down to y~280). Coordinates below are img px (the img box is 288x530, offset
+   -30/-10) unless noted. No idle animation; masks/clip-paths are static, only peel transitions on hover. */
+.ge { display: none; position: absolute; pointer-events: none; }
+.gr-me svg.ge { left: -30px; top: -10px; width: 288px; height: 530px; overflow: visible; }
+/* the plain cut: drop the last 3px of photo and the baked lime outline along the straight edge */
+html[data-edge="tape"] .gr-me img, html[data-edge="ticket"] .gr-me img, html[data-edge="cut"] .gr-me img {
+  clip-path: polygon(0 0, 288px 0, 288px 196px, 255px 196px, 255px 530px, 0 530px); }
+/* tape: the print taped down over its cut edge (existing washi tape) */
+html[data-edge="tape"] .ge-tape { display: block; }
+/* torn: the edge becomes a tear; the lime outline follows it */
+html[data-edge="torn"] .gr-me img { clip-path: polygon(0 0, 288px 0, 288px 190px, 262px 190px, 247px 190px, 249.6px 200px, 253.6px 206px, 250px 214px, 253.8px 223px, 253.2px 231px, 254.4px 239px, 250.4px 245px, 253.3px 254px, 253.2px 258px, 255.3px 265px, 248.1px 275px, 255.3px 283px, 252.8px 292px, 255.2px 300px, 250.4px 310px, 254.5px 316px, 248.4px 323px, 250.9px 329px, 255.4px 335px, 253.6px 343px, 247.5px 353px, 252px 359px, 250.8px 366px, 255.2px 372px, 250.3px 376px, 253px 382px, 251.6px 393px, 250.7px 398px, 250.3px 404px, 250px 411px, 252.5px 419px, 255.2px 424px, 254.8px 432px, 252.7px 440px, 251.5px 448px, 255.5px 456px, 253.4px 463px, 252.3px 469px, 250px 475px, 254.2px 482px, 248px 492px, 247.7px 502px, 248.4px 509px, 256px 513px, 252.7px 519px, 251.1px 524px, 250px 530px, 0 530px); }
+html[data-edge="torn"] .ge-torn { display: block; fill: none; stroke: var(--accent); stroke-width: 6; stroke-linejoin: round; }
+/* fade: his back dissolves into the page */
+html[data-edge="fade"] .gr-me img { -webkit-mask: linear-gradient(#000 150px, #0000 250px), linear-gradient(90deg, #000 140px, #0000 250px); mask: linear-gradient(#000 150px, #0000 250px), linear-gradient(90deg, #000 140px, #0000 250px); }
+/* dots: the same fade as a halftone (the .halftone 7px grid), dots shrinking toward the edge */
+html[data-edge="dots"] .gr-me img { -webkit-mask: var(--ge-dots) 0 0 / 100% 100% no-repeat; mask: var(--ge-dots) 0 0 / 100% 100% no-repeat;
+  --ge-dots: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 288 530' preserveAspectRatio='none'%3E%3Cdefs%3E%3Cpattern id='a' width='7' height='7' patternUnits='userSpaceOnUse'%3E%3Ccircle fill='white' cx='3.5' cy='3.5' r='4'/%3E%3C/pattern%3E%3Cpattern id='b' width='7' height='7' patternUnits='userSpaceOnUse'%3E%3Ccircle fill='white' cx='3.5' cy='3.5' r='3.4'/%3E%3C/pattern%3E%3Cpattern id='c' width='7' height='7' patternUnits='userSpaceOnUse'%3E%3Ccircle fill='white' cx='3.5' cy='3.5' r='2.8'/%3E%3C/pattern%3E%3Cpattern id='d' width='7' height='7' patternUnits='userSpaceOnUse'%3E%3Ccircle fill='white' cx='3.5' cy='3.5' r='2.2'/%3E%3C/pattern%3E%3Cpattern id='e' width='7' height='7' patternUnits='userSpaceOnUse'%3E%3Ccircle fill='white' cx='3.5' cy='3.5' r='1.6'/%3E%3C/pattern%3E%3Cpattern id='f' width='7' height='7' patternUnits='userSpaceOnUse'%3E%3Ccircle fill='white' cx='3.5' cy='3.5' r='1'/%3E%3C/pattern%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='white'/%3E%3Cstop offset='1' stop-color='white' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg fill='white'%3E%3Crect width='288' height='140'/%3E%3Crect y='139' width='288' height='100' fill='url(%23g)'/%3E%3Crect y='140' width='154' height='390'/%3E%3C/g%3E%3Crect x='154' y='140' width='21' height='390' fill='url(%23a)'/%3E%3Crect x='175' y='140' width='14' height='390' fill='url(%23b)'/%3E%3Crect x='189' y='140' width='14' height='390' fill='url(%23c)'/%3E%3Crect x='203' y='140' width='14' height='390' fill='url(%23d)'/%3E%3Crect x='217' y='140' width='14' height='390' fill='url(%23e)'/%3E%3Crect x='231' y='140' width='21' height='390' fill='url(%23f)'/%3E%3C/svg%3E"); }
+/* ticket: a paper ticket stub tucked over the edge (.gr-me px) */
+html[data-edge="ticket"] .ge-ticket { display: flex; }
+.ge-ticket { left: 202px; top: 270px; width: 54px; height: 206px; box-sizing: border-box; padding: 16px 0 14px; flex-direction: column; align-items: center; justify-content: space-between;
+  writing-mode: vertical-rl; transform: rotate(4deg); background: var(--paper); color: var(--ink); font-size: 11px; letter-spacing: .14em;
+  border-left: 2px dashed color-mix(in srgb, var(--ink) 30%, transparent); box-shadow: 0 10px 20px color-mix(in srgb, var(--shadow) 55%, transparent);
+  -webkit-mask: radial-gradient(circle 8px at 50% 0, #0000 97%, #000) top / 100% 51% no-repeat, radial-gradient(circle 8px at 50% 100%, #0000 97%, #000) bottom / 100% 51% no-repeat;
+  mask: radial-gradient(circle 8px at 50% 0, #0000 97%, #000) top / 100% 51% no-repeat, radial-gradient(circle 8px at 50% 100%, #0000 97%, #000) bottom / 100% 51% no-repeat; }
+.ge-ticket b { font-size: 13px; }
+.ge-ticket span { color: var(--ink-surface); }
+/* cut: the edge as a deliberate dashed "cut here" line with scissors */
+html[data-edge="cut"] .ge-cut { display: block; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ge-cut .ge-cut-line { stroke-width: 3; stroke-linecap: butt; stroke-dasharray: 9 6; }
+/* peel: the bottom corner lifts like a sticker; hovering peels it further (the only transition) */
+html[data-edge="peel"] .gr-me img { clip-path: polygon(0 0, 288px 0, 288px 326px, 84px 530px, 0 530px); transition: clip-path .35s cubic-bezier(.3, .7, .3, 1); }
+html[data-edge="peel"] .ge-flap { display: block; }
+.ge-flap { left: 101px; top: 343px; width: 130px; height: 130px; clip-path: polygon(0 0, 100% 0, 0 100%); transition: left .35s cubic-bezier(.3, .7, .3, 1), top .35s cubic-bezier(.3, .7, .3, 1), width .35s cubic-bezier(.3, .7, .3, 1), height .35s cubic-bezier(.3, .7, .3, 1);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--paper) 82%, var(--ink)) 0%, var(--paper) 30%, color-mix(in srgb, var(--paper) 62%, var(--ink)) 50%); }
+html[data-edge="peel"] .gr-me:hover img { clip-path: polygon(0 0, 288px 0, 288px 286px, 44px 530px, 0 530px); }
+html[data-edge="peel"] .gr-me:hover .ge-flap { left: 61px; top: 303px; width: 170px; height: 170px; }
+/* frame: a paper frame he leans out of; its inner edge is where the photo stops (.gr-me px) */
+html[data-edge="frame"] .gr-me img { clip-path: polygon(0 0, 288px 0, 288px 200px, 256px 200px, 256px 530px, 20px 530px, 20px 200px, 0 200px); }
+html[data-edge="frame"] .ge-frame { display: block; }
+.ge-frame { z-index: -1; left: -24px; top: 176px; width: 264px; height: 340px; box-sizing: border-box; border: 14px solid var(--paper);
+  background: color-mix(in srgb, var(--surface) 70%, var(--bg)); box-shadow: 0 16px 30px color-mix(in srgb, var(--shadow) 60%, transparent); }
 
 /* Phone (<760px) gets the static collage + stacked pages; desktop gets the zoom track. */
 .only-phone { display: none; }

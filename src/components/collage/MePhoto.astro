@@ -7,4 +7,29 @@ import { url } from '../../lib/sections';
     <source srcset={url('tanishq-grape-cut.webp')} type="image/webp">
     <img src={url('tanishq-grape-cut.png')} alt="Tanishq" width="288" height="530" decoding="async" fetchpriority="high">
   </picture>
+  <!-- "Photo edge" A/B options (?edge=, Looks picker): the photo's back is cropped by the source image's right
+       border, a straight edge at x=228 from y~195 down (with the baked lime outline). Each option is CSS in
+       global.css under html[data-edge]; these bits stay display:none unless their option is on. -->
+  <span class="ge ge-tape tape" aria-hidden="true" style="left: 186px; top: 318px; width: 84px; transform: rotate(-14deg)"></span>
+  <span class="ge ge-tape tape t-purple" aria-hidden="true" style="left: 192px; top: 404px; width: 72px; transform: rotate(8deg)"></span>
+  <svg class="ge ge-torn" aria-hidden="true" viewBox="0 0 288 530"><path d="M247 190 L249.6 200 L253.6 206 L250 214 L253.8 223 L253.2 231 L254.4 239 L250.4 245 L253.3 254 L253.2 258 L255.3 265 L248.1 275 L255.3 283 L252.8 292 L255.2 300 L250.4 310 L254.5 316 L248.4 323 L250.9 329 L255.4 335 L253.6 343 L247.5 353 L252 359 L250.8 366 L255.2 372 L250.3 376 L253 382 L251.6 393 L250.7 398 L250.3 404 L250 411 L252.5 419 L255.2 424 L254.8 432 L252.7 440 L251.5 448 L255.5 456 L253.4 463 L252.3 469 L250 475 L254.2 482 L248 492 L247.7 502 L248.4 509 L256 513 L252.7 519 L251.1 524 L250 530" /></svg>
+  <svg class="ge ge-cut" aria-hidden="true" viewBox="0 0 288 530">
+    <path class="ge-cut-line" d="M256.5 200 V291 M256.5 330 V530" />
+    <!-- lucide "scissors", blades pointing down the line -->
+    <g transform="translate(241.5 296) scale(1.25) rotate(90 12 12)"><circle cx="6" cy="6" r="3" /><path d="M8.12 8.12 12 12" /><path d="M20 4 8.12 15.88" /><circle cx="6" cy="18" r="3" /><path d="M14.8 14.8 20 20" /></g>
+  </svg>
+  <div class="ge ge-ticket mono" aria-hidden="true"><b>ADMIT ONE</b><span>No. 0011</span></div>
+  <span class="ge ge-flap" aria-hidden="true"></span>
+  <span class="ge ge-frame" aria-hidden="true"></span>
 </div>
+<script is:inline>
+  // ?edge= -> <html data-edge> before first paint; the Looks picker switches it live ("looks:change").
+  (function () {
+    var d = document.documentElement;
+    var set = function (v) { if (v) d.dataset.edge = v; else delete d.dataset.edge; };
+    set(new URLSearchParams(location.search).get('edge') || '');
+    if (window.__photoEdge) return;
+    window.__photoEdge = 1;
+    addEventListener('looks:change', function (e) { if (e.detail && e.detail.key === 'edge') set(e.detail.value); });
+  })();
+</script>
