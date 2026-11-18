@@ -645,7 +645,8 @@ export function gbSignCard() {
   li.setAttribute('aria-hidden', 'true');
   li.setAttribute('data-gb-you', '');
   li.style.setProperty('--tilt', GB.tilt + 'deg');
-  li.innerHTML = '<span class="gb-you-h">sign my guestbook</span>'
+  // Two lines, as the collage note sets it at its width, so the title never re-wraps on the way.
+  li.innerHTML = '<span class="gb-you-h">sign my<br>guestbook</span>'
     + '<span class="gb-you-box"><svg class="gb-you-svg" viewBox="0 0 160 64" preserveAspectRatio="xMidYMid meet">'
     + GB_SIGN.map(function (s) { return '<path d="' + s.d + '" pathLength="1" fill="none" stroke="' + s.c + '" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>'; }).join('')
     + '</svg><span class="mono gb-you-l">draw something →</span><span class="gb-you-dots">'
@@ -671,15 +672,27 @@ function signNote(x) {
   x.pg.appendChild(fly);
   var paths = fly.querySelectorAll('path'), head = fly.querySelector('.gb-you-h');
   var label = fly.querySelector('.gb-you-l'), meta = fly.querySelector('.gb-meta');
-  var R = null, mh = 0;
+  // The box only fills what is left (the card's own min-height would push it past the panel at the start).
+  fly.querySelector('.gb-you-box').style.minHeight = '0';
+  // The collage note's own footer (— you / today, under the panel) is the card's footer: the flying note starts
+  // tall enough to take it in (same paper), its footer drawn exactly where the collage one is, which then hides.
+  var foot = x.zp && x.zp.querySelector(':scope > span.mono');
+  var R = null, mh = 0, F = null;
+  function measure() {
+    R = slotIn(card, x.pg); mh = boxH(card.querySelector('.gb-meta'));
+    if (foot && foot.offsetWidth) {
+      var pb = x.panel.offsetTop + boxH(x.panel), fh = boxH(foot);
+      F = { dy: foot.offsetTop - pb, h: fh, fs: parseFloat(getComputedStyle(foot).fontSize) || 10 };
+    } else F = null;
+  }
   return {
     hide: [fly],
     hideCover: true,
-    refresh: function () { R = slotIn(card, x.pg); mh = meta ? boxH(card.querySelector('.gb-meta')) : 0; },
+    refresh: measure,
     destroy: function () { card.remove(); },
     draw: function (S, op, W, H, k) {
-      if (!R) R = slotIn(card, x.pg);
-      var Hp = boxH(x.panel) / k, pw = x.panel.offsetWidth, ph = boxH(x.panel);
+      if (!R) measure();
+      var pw = x.panel.offsetWidth, ph = boxH(x.panel), ext = F ? F.dy + F.h : 0, Hp = (ph + ext) / k;
       // 1. Signing: each stroke reveals over its share of the window (dashoffset 1 -> 0 on a unit pathLength).
       var sg = seg(op, GB.sign[0], GB.sign[1]);
       GB_SIGN.forEach(function (s, i) {
@@ -694,8 +707,8 @@ function signNote(x) {
       var Rw = R ? R.w : W, Rh = R ? R.h : Hp, Rx = R ? R.cx : W / 2, Ry = R ? R.cy : Hp / 2, Ra = R ? R.a : 0;
       var sc = Math.exp(Math.log(s0) * (1 - t));
       var bw = (W + (Rw - W) * t) / sc, bh = (Hp + (Rh - Hp) * t) / sc;
-      // At t = 0 the box is exactly the panel (bw = pw, bh = ph), unrounded.
-      if (t === 0) { bw = pw; bh = ph; }
+      // At t = 0 the box is exactly the panel plus the footer under it (bw = pw, bh = ph + ext), unrounded.
+      if (t === 0) { bw = pw; bh = ph + ext; }
       var cx = W / 2 + (Rx - W / 2) * t, cy = Hp / 2 + (Ry - Hp / 2) * t;
       var gap = 6 + 6 * t;
       S.set(fly, 'display', 'flex');
@@ -707,9 +720,15 @@ function signNote(x) {
       S.set(fly, 'transform', 'rotate(' + +(Ra * t - 3 * Math.sin(PI * t)).toFixed(3) + 'deg) scale(' + +sc.toPrecision(8) + ')');
       S.set(fly, 'boxShadow', t > 0 ? '0 14px 30px color-mix(in srgb, var(--shadow) ' + r2(45 * t) + '%, transparent)' : 'none');
       S.set(head, 'fontSize', r2(19 + 3 * t) + 'px');
-      // The card's footer (— you / today) grows in under the box; at t = 0 it takes no room (its gap is cancelled).
-      S.set(meta, 'height', r2(mh * t) + 'px'); S.set(meta, 'overflow', 'hidden');
-      S.set(meta, 'marginTop', r2(-gap * (1 - t)) + 'px'); S.set(meta, 'opacity', String(r2(t)));
+      // The footer: at t = 0 the collage note's (its offset under the panel, size, colour), easing to the card's.
+      if (F) {
+        var fh = F.h + (mh - F.h) * t;
+        S.set(meta, 'height', +fh.toFixed(3) + 'px'); S.set(meta, 'lineHeight', +fh.toFixed(3) + 'px');
+        S.set(meta, 'marginTop', +((F.dy - 6) * (1 - t)).toFixed(3) + 'px');
+        S.set(meta, 'fontSize', r2(F.fs + (12 - F.fs) * t) + 'px');
+        S.set(meta, 'color', 'color-mix(in srgb, var(--ink-surface) ' + r2(100 * (1 - t)) + '%, var(--ink))');
+      }
+      if (foot) S.set(foot, 'visibility', 'hidden');
       // The card it lands on stays hidden until then; the rest of the guestbook comes in around it.
       S.set(card, 'visibility', 'hidden');
       var f = String(r2(seg(op, 0.42, 0.85)));

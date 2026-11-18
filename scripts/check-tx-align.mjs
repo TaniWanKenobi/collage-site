@@ -156,11 +156,14 @@ const PAGE = (C, key, dir) => `(async () => {
       L.push({ name: 'packet', el: q('.tx-foot'), size: null, target: (o) => o <= 0.03 ? [ca(0, 0), ca(cover.offsetWidth, 0), ca(cover.offsetWidth, hgt(cover)), ca(0, hgt(cover))] : (o >= 0.9 ? panRect : null) });
       L.push({ name: 'page', el: zs, size: [W, Hp], target: (o) => o >= 0.9 ? panRect : null });
     } else if (KEY === 'guestbook' && q('.tx-gbfly')) {
-      // ?gb=sign: the signed note is the panel until it starts to move, and the wall's first card once it has landed.
-      const fly = q('.tx-gbfly'), card = zs.querySelector('[data-gb-you]');
+      // ?gb=sign: the signed note is the panel (plus the collage note's footer under it) until it starts to move, and
+      // the wall's first card once it has landed.
+      const fly = q('.tx-gbfly'), card = zs.querySelector('[data-gb-you]'), foot = zp.querySelector(':scope > span.mono');
+      const ext = foot ? foot.offsetTop + hgt(foot) - (panel.offsetTop + ph) : 0;
+      const start = [pan(0, 0), pan(pw, 0), pan(pw, ph + ext), pan(0, ph + ext)];
       // Its size is fractional and changes every frame (offsetWidth would round it): read the exact one.
       L.push({ name: 'card', el: fly, size: [parseFloat(getComputedStyle(fly).width) || 0, hgt(fly)], target: (o) => {
-        if (o <= C.GB.land[0]) return panRect;
+        if (o <= C.GB.land[0]) return start;
         if (o >= C.GB.land[1] && card) return corners(card, parseFloat(getComputedStyle(card).width), hgt(card));
         return null;
       } });
