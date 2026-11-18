@@ -201,9 +201,13 @@ function tama(x) {
       S.set(glass, 'transform', homography(100, 100, quad(P, off, RECESS.l, RECESS.r, RECESS.t, RECESS.b, 1, RECESS.z)));
       // Page: a 16:10 window across the OLED's width, centred, in page px (the page is scaled by k in the panel).
       // Once the model faces the camera this is the panel itself, so it eases into the identity with no jump.
-      var pv = (P.w / 1.6) / P.h, q = quad(P, off, 1, 1, pv, pv, k), id = [[0, 0], [W, 0], [W, H], [0, H]], t = seg(op, 0.5, 0.98);
+      // The box mapped onto it is the panel's own (W x Hp page px, 16:10), not the screen's (W x H): on a screen
+      // that is not 16:10 the screen's box squashed or stretched the page onto the window, and the LCD's ink (the
+      // sheet) then hung below the recess onto the bezel (~50 px in a 1536x730 laptop browser window, ~90 px at 5:4).
+      var Hp = x.Hp || H; // measured by objectTx before any write this frame (a read here would force a style pass)
+      var pv = (P.w / 1.6) / P.h, q = quad(P, off, 1, 1, pv, pv, k), id = [[0, 0], [W, 0], [W, Hp], [0, Hp]], t = seg(op, 0.5, 0.98);
       q = q.map(function (p, i) { return [p[0] + (id[i][0] - p[0]) * t, p[1] + (id[i][1] - p[1]) * t]; });
-      M = t >= 1 ? 'none' : homography(W, H, q);
+      M = t >= 1 ? 'none' : homography(W, Hp, q);
     } else {
       // No model drawn yet (WebGL off or still loading): the static poster's screen, a little taller than the panel.
       var pw = x.panel.offsetWidth, ph = boxH(x.panel);
@@ -212,7 +216,9 @@ function tama(x) {
     [x.zs, lcd, grid, scan].forEach(function (e) { S.set(e, 'transformOrigin', '0 0'); S.set(e, 'transform', M); });
     // The page comes up as the screen's ink (the LCD covers it), so the OLED just blanks; then a refresh line
     // sweeps down drawing the page under a coarse pixel grid, and the grid refines away into the crisp UI.
-    var Hs = Math.max(H, x.Hs || H), sw = seg(op, 0.14, 0.62), y = sw * Hs;
+    // The ink and the grid cover the sheet (x.Hs: the panel, opening out to a taller screen only at the very end),
+    // exactly what the page shows through its clip; the screen's full height hung out of the panel.
+    var Hs = x.Hs || H, sw = seg(op, 0.14, 0.62), y = sw * Hs;
     S.set(lcd, 'display', 'block'); S.set(lcd, 'width', W + 'px'); S.set(lcd, 'height', r2(Hs) + 'px');
     S.set(lcd, 'clipPath', sw > 0 ? 'inset(' + r2(y) + 'px 0 0 0)' : '');
     S.set(scan, 'display', sw > 0 && sw < 1 ? 'block' : 'none');
@@ -730,7 +736,7 @@ export function objectTx(key, pg, cover) {
       // The page is laid out at the screen's shape and scaled to the panel's width, so unless the screen is 16:10 it
       // is shorter or taller than the panel (the piece's art). Hs: the sheet the builders draw on, exactly the
       // panel; a taller page opens out below it only at the very end (a shorter one is extended with its own paper).
-      var Hp = boxH(x.panel) / k;
+      var Hp = x.Hp = boxH(x.panel) / k;
       x.Hs = H > Hp ? Hp + (H - Hp) * seg(op, 0.85, 1) : Hp;
       S.set(pg, 'opacity', '1');
       S.set(x.zs, 'minHeight', x.Hs > H ? r2(x.Hs) + 'px' : '');

@@ -16,7 +16,11 @@
 //            hover lift used to move the model off its layers).
 //   fast   - the Tamagotchi only, scroll smoothing on: big scroll steps with no settle wait, each measured on the
 //            very next frame (after every animation-frame callback of it), against the current pose.
-// Screen sizes are WxH or WxH@dpr (device pixel ratio); the defaults cover 125% and 150% Windows laptops.
+//   sheet  - the Tamagotchi only: the page, the LCD's ink and its pixel grid against the OLED's 16:10 window (easing
+//            into the panel), for the panel's box, not the screen's: on a screen that is not 16:10 they used to hang
+//            off the recess onto the bezel (1536x730, a 125% laptop's browser window: ~100 px).
+// Screen sizes are WxH or WxH@dpr (device pixel ratio); the defaults cover 125% and 150% Windows laptops, a laptop
+// browser window (the screen less its toolbars, wider than 16:9).
 // Prints a table per screen size; exits 1 on any drift > 1 px or any jump > 2 px.
 // Needs the dev server (npm run dev -- --port 4322) and agent-browser on PATH. No npm dependencies.
 //   node scripts/check-tx-align.mjs [--url http://localhost:4322/collage-site/] [--sizes 1440x900,1536x864@1.25]
@@ -26,7 +30,7 @@ import { readFileSync } from 'node:fs';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const URL0 = arg('--url', 'http://localhost:4322/collage-site/');
-const SIZES = arg('--sizes', '1440x900,1920x1080,1536x864@1.25,1366x768,1280x720,1536x864@1.5').split(',').map((s) => { const [wh, d] = s.split('@'); const [w, h] = wh.split('x').map(Number); return [w, h, Number(d || 1)]; });
+const SIZES = arg('--sizes', '1440x900,1920x1080,1536x864@1.25,1366x768,1280x720,1536x864@1.5,1536x730@1.25').split(',').map((s) => { const [wh, d] = s.split('@'); const [w, h] = wh.split('x').map(Number); return [w, h, Number(d || 1)]; });
 const SESSION = arg('--session', 'txalign');
 const PIECES = arg('--pieces', 'projects,timeline,photos,writing,map,guestbook,contact').split(',');
 const DRIFT = 1, JUMP = 2;
@@ -115,10 +119,19 @@ const PAGE = (C, key, dir) => `(async () => {
           return sa((cx / cw + 1) / 2 * S.cw, (1 - cy / cw) / 2 * S.ch);
         };
         const refs = (FAST ? [] : [['', P]]).concat(N ? [['@pose', N]] : []);
+        // The page's sheet is the panel (W x Hp page px, 16:10), whatever the screen's shape: it sits on the OLED's
+        // 16:10 window and eases into the panel itself (op 0.5..0.98). The LCD's ink and pixel grid cover exactly that
+        // sheet until it opens out below the panel (op 0.85). Measured against the screen's box (W x Hh) instead, a
+        // screen that is not 16:10 (a laptop browser window, 1536x730) hung the ink ~50 px below the recess.
+        const lcd = pg.querySelector('.tx-lcd'), grid = pg.querySelector('.tx-lcdgrid');
+        const sheet = [pt(pg, 0, 0), pt(pg, W, 0), pt(pg, W, Hp), pt(pg, 0, Hp)], te = seg(op, 0.5, 0.98);
         for (const [tag, S] of refs) {
           const proj = at(S), pv = (S.w / 1.6) / S.h;
+          const win = (o) => [proj(-1, pv, 0), proj(1, pv, 0), proj(1, -pv, 0), proj(-1, -pv, 0)].map((p, j) => lerp(p, sheet[j], te));
           L.push({ name: 'glass' + tag, el: glass, size: [100, 100], target: () => [proj(-R.l, R.t, R.z), proj(R.r, R.t, R.z), proj(R.r, -R.b, R.z), proj(-R.l, -R.b, R.z)] });
-          L.push({ name: 'page' + tag, el: zs, size: [W, Hh], target: (o) => o <= 0.5 ? [proj(-1, pv, 0), proj(1, pv, 0), proj(1, -pv, 0), proj(-1, -pv, 0)] : null });
+          L.push({ name: 'page' + tag, el: zs, size: [W, Hp], target: win });
+          L.push({ name: 'lcd' + tag, el: lcd, size: null, target: (o) => o < 0.85 ? win(o) : null });
+          L.push({ name: 'grid' + tag, el: grid, size: null, target: (o) => o < 0.85 ? win(o) : null });
         }
       }
     } else if (KEY === 'timeline') {
