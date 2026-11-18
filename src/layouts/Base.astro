@@ -1,9 +1,13 @@
 ---
-import { themeFor, THEME_DEF } from '../scripts/theme-core';
+import { themeFor, THEME_DEF, PRESETS } from '../scripts/theme-core';
 import { ROLES, CSS_VAR } from '../scripts/theme-vars';
-// The default theme's vars, resolved at build time so the first paint is already in it (no flash of the old palette).
-const _def = themeFor(THEME_DEF)!;
-const THEME_DEF_PAINT = { spec: _def.spec, name: _def.name, mode: _def.mode, css: ROLES.map((r) => `${CSS_VAR[r]}:${_def.colors[r]}`).join(';') };
+import { BAKED_SPEC } from '../scripts/theme-baked';
+// The default theme's and every preset's vars, resolved at build time so the first paint is already in the theme
+// asked for (no flash of the old palette, or of the default one on a cold ?theme=petal). Custom themes come from
+// localStorage once scripts/theme.ts has resolved them.
+const paint = (v: string) => { const t = themeFor(v)!; return { spec: t.spec, name: t.name, mode: t.mode, css: ROLES.map((r) => `${CSS_VAR[r]}:${t.colors[r]}`).join(';') }; };
+const THEME_DEF_PAINT = paint(THEME_DEF);
+const THEME_PRESETS = Object.fromEntries(PRESETS.map((p) => [p.name, paint(p.name)]));
 import '../styles/global.css';
 // A/B review tool (temporary): tests in src/data/ab.json, styles in styles/ab.css, behaviour in scripts/ab.ts.
 import '../styles/ab.css';
@@ -35,13 +39,19 @@ const base =import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : 
       });
     })();
   </script>
-  <!-- Theme: paint the default theme (resolved at build time) or the last-resolved ?theme= colours before first paint (scripts/theme.ts stores them; it re-applies
-       them when it loads, and resolves a theme it has not stored yet). -->
-  <script is:inline define:vars={{ def: THEME_DEF_PAINT }}>
+  <!-- Theme: paint the default theme or a preset (resolved at build time), or the last-resolved custom ?theme= colours, before first paint
+       (scripts/theme.ts stores them; it re-applies them when it loads, and resolves a theme it has not stored yet).
+       data-recolour: the collage's baked images ship in the default theme (BAKED_SPEC); for any other theme global.css hides them
+       until scripts/theme-images.ts has swapped in that theme's copies. -->
+  <script is:inline define:vars={{ def: THEME_DEF_PAINT, presets: THEME_PRESETS, baked: BAKED_SPEC }}>
     try {
       var de = document.documentElement, tq = new URLSearchParams(location.search).get('theme') || def.spec;
-      var ts = tq === def.spec ? def : JSON.parse(localStorage.getItem('theme-vars') || 'null');
+      if (tq !== baked) de.setAttribute('data-recolour', '');
+      var ts = tq === def.spec ? def : presets[tq] || JSON.parse(localStorage.getItem('theme-vars') || 'null');
       if (ts && ts.spec === tq) { de.style.cssText += ';' + ts.css; de.setAttribute('data-theme', ts.name); de.setAttribute('data-theme-mode', ts.mode); }
+      // the Spotify card's skin (collage/SpotifyCard.astro keeps it in step on switches): the disc on light themes, so the dark embed never shows first
+      var sp = new URLSearchParams(location.search).get('spot'), sv = sp !== null ? sp : ts && ts.spec === tq && ts.mode === 'light' ? 'disc' : '';
+      if (/^(green|disc|cassette)$/.test(sv)) de.setAttribute('data-spot', sv);
     } catch (e) {}
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">

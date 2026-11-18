@@ -54,6 +54,12 @@ const label = `${m.title} 3D model`;
   .m3d-canvas:active { cursor: grabbing; }
   .m3d.is-live .m3d-canvas { opacity: 1; }
   .m3d.is-live .m3d-poster { opacity: 0; }
+  /* The posters are stills of the original lime look. In a colour theme a live slot shows nothing until the model's first
+     frame, already in the theme's colours (model-stage.ts reads them from the CSS vars the head script sets), fades in.
+     Posters stay where no live model follows: reduced motion, no WebGL, a failed load, and the phone slots. */
+  @media (prefers-reduced-motion: no-preference) {
+    :global(html[data-theme]) .m3d:is(.m3d--world, .m3d--page):not(.is-live, .no-webgl, .is-missing) .m3d-poster { opacity: 0; }
+  }
 
   .m3d--world, .m3d--poster { position: absolute; }
   /* World slots: the drop shadow (and the hover glow) is drawn into the canvas by model-stage.ts, not a CSS filter:

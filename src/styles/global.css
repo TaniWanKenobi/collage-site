@@ -58,6 +58,11 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--accent); outlin
    filter chain they were re-run on every repaint of the zoomed world. The image is padded 30px left/right,
    10px top and 50px bottom (CSS px) around the 228x470 photo, so it hangs out of .gr-me by that much. */
 .gr-me img { display: block; width: 288px; height: 530px; margin: -10px 0 0 -30px; max-width: none; }
+/* The collage's baked images (photo, stickers, map card) ship in the default theme (npm run bake:theme). Opened in another
+   theme, the head script in layouts/Base.astro sets data-recolour and they stay hidden until scripts/theme-images.ts has
+   swapped in that theme's copies, so the default theme's images never flash first. */
+html[data-recolour] .gr-me img, html[data-recolour] img.sticker-art { visibility: hidden; }
+html[data-recolour] .mapcard { background-image: none !important; }
 /* "Photo edge" A/B (?edge=, Looks picker; markup in components/collage/MePhoto.astro). The source photo crops his
    back with a straight vertical edge: .gr-me x=228 from y~195 to the bottom (img x=258, outline to 261, from img
    y~200; the map scrap hides it down to y~280). Coordinates below are img px (the img box is 288x530, offset

@@ -5,12 +5,13 @@
   "private": true,
   "scripts": {
     "dev": "astro dev",
-    "prebuild": "node scripts/check-placeholders.mjs",
+    "prebuild": "node scripts/check-placeholders.mjs && node scripts/bake-theme-default.mjs --check",
     "build": "astro build",
     "postbuild": "node scripts/check-placeholders.mjs --dist",
     "preview": "astro preview",
     "astro": "astro",
     "photos": "node scripts/photos/compute-focal-points.mjs",
+    "bake:theme": "node scripts/bake-theme-default.mjs",
     "check:placeholders": "node scripts/check-placeholders.mjs"
   },
   "dependencies": {

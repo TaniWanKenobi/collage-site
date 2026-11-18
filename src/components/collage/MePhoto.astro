@@ -1,11 +1,13 @@
 ---
 import { url } from '../../lib/sections';
 ---
+<!-- tanishq-grape-cut-def.*: the default theme's bake (npm run bake:theme), so the first paint is already in it; the original lime
+     bake (tanishq-grape-cut.*, data-lime) is what scripts/theme-images.ts shows for ?theme=lime and recolours for other themes. -->
 <div class="gr-me" style="position: absolute; left: 606px; top: calc(430px + var(--ey, 0px)); z-index: 3; width: 228px; height: 470px">
   <picture style="display: contents">
-    <source srcset={url('tanishq-grape-cut.avif')} type="image/avif">
-    <source srcset={url('tanishq-grape-cut.webp')} type="image/webp">
-    <img src={url('tanishq-grape-cut.png')} alt="Tanishq" width="288" height="530" decoding="async" fetchpriority="high">
+    <source srcset={url('tanishq-grape-cut-def.avif')} type="image/avif">
+    <source srcset={url('tanishq-grape-cut-def.webp')} type="image/webp">
+    <img src={url('tanishq-grape-cut-def.png')} data-lime={url('tanishq-grape-cut.png')} alt="Tanishq" width="288" height="530" decoding="async" fetchpriority="high">
   </picture>
   <!-- "Photo edge" A/B options (?edge=, Looks picker): the photo's back is cropped by the source image's right
        border, a straight edge at x=228 from y~195 down (with the baked lime outline). Each option is CSS in
