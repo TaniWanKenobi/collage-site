@@ -635,7 +635,11 @@ function note(x) {
 // colour at both ends, so there is no swap: at op 1 the copy is exactly the card it lands on.
 // The signature or doodle comes from gb-doodles.js (?doodle=; data only, recorded strokes welcome).
 var GB_DOTS = ['var(--ink)', 'var(--surface)', 'var(--deco)', 'var(--accent)'];
-var GB = { sign: [0.03, 0.34], land: [0.36, 0.9], tilt: -1 };
+// Pacing: this variant has its own op window over the camera's zoom (z: from the moment the zoom toward the note
+// starts, not zoom-tx.js's object window [0.3, 0.985]), so the signing gets about the first half of the zoom-in
+// scroll and the shrink-and-land the rest. A click flight to the page lasts FLIGHT ms (fin: the whole flight), and
+// the auto-scroll tour slows to PACE while the note signs, so both show the drawing for about 1.3 s.
+var GB = { sign: [0, 0.62], land: [0.65, 0.94], tilt: -1, z: [0.01, 0.985], fin: [0, 1], flight: 2100, pace: 0.6 };
 export function gbSignCard(D) {
   var li = document.createElement('li');
   li.className = 'gb-note is-tint gb-you';
@@ -686,6 +690,8 @@ function signNote(x) {
   return {
     hide: [fly],
     hideCover: true,
+    z: GB.z, fin: GB.fin, flight: GB.flight,
+    pace: function (op) { return op > 0 && op < GB.sign[1] ? GB.pace : 1; },
     refresh: measure,
     destroy: function () { card.remove(); },
     draw: function (S, op, W, H, k) {
@@ -699,7 +705,7 @@ function signNote(x) {
         S.set(paths[i], 'strokeDashoffset', String(+(1 - p).toFixed(4)));
         S.set(paths[i], 'opacity', p > 0 ? '1' : '0');
       });
-      S.set(label, 'opacity', String(r2(1 - seg(op, 0.2, 0.34))));
+      S.set(label, 'opacity', String(r2(1 - seg(op, 0.36, 0.6))));
       // 2. Landing: the note's box (the panel, at 1/k) -> the card's slot (R, page px), one box the whole way.
       var t = R ? seg(op, GB.land[0], GB.land[1]) : 0, s0 = 1 / k;
       var Rw = R ? R.w : W, Rh = R ? R.h : Hp, Rx = R ? R.cx : W / 2, Ry = R ? R.cy : Hp / 2, Ra = R ? R.a : 0;
@@ -729,7 +735,7 @@ function signNote(x) {
       if (foot) S.set(foot, 'visibility', 'hidden');
       // The card it lands on stays hidden until then; the rest of the guestbook comes in around it.
       S.set(card, 'visibility', 'hidden');
-      var f = String(r2(seg(op, 0.42, 0.85)));
+      var f = String(r2(seg(op, 0.68, 0.92)));
       Array.prototype.forEach.call(x.zs.children, function (c) { S.set(c, 'opacity', f); });
     },
   };
@@ -833,6 +839,9 @@ export function objectTx(key, pg, cover) {
   rest(0);
   return {
     hideCover: !!b.hideCover,
+    // A builder may pace itself: its own op window over the zoom (z), over a click flight (fin), a minimum flight
+    // time (flight, ms) and an auto-scroll speed factor at op (pace).
+    z: b.z || null, fin: b.fin || null, flight: b.flight || 0, pace: b.pace || null,
     page: function (op, W, H, cs) {
       var mid = op > 0 && op < 1;
       if (!mid) { rest(op); prev = op; return; }

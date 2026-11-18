@@ -103,7 +103,7 @@ export function initZoomCamera() {
     var tp = PIECES[i], a = s0(), b = Math.min(vw / tp.pw, stageH / tp.ph);
     var s = Math.pow(a, 1 - z) * Math.pow(b, z);
     var den = 1 - a / b, g = Math.abs(den) < 1e-9 ? z : (1 - a / s) / den;
-    var ops = {}; ops[tp.key] = clamp((z - TX.z[0]) / (TX.z[1] - TX.z[0]), 0, 1);
+    var Z = TX.zFor(tp.key), ops = {}; ops[tp.key] = clamp((z - Z[0]) / (Z[1] - Z[0]), 0, 1);
     return { i: i, s: s, cx: 720 + (tp.px - 720) * g, cy: 450 + (tp.py - 450) * g, r: tp.rot * g, ops: ops };
   }
   function scrollP() { return clamp((window.pageYOffset - trackTop) / (stageH * 1.6), 0, 7); }
@@ -195,7 +195,8 @@ export function initZoomCamera() {
     var tp = PIECES[c.i], a0 = s0(), b0 = Math.min(vw / tp.pw, stageH / tp.ph);
     var prog = b0 > a0 * 1.001 ? clamp(Math.log(c.s / a0) / Math.log(b0 / a0), 0, 1) : 0;
     // still: this frame is where the scroll smoothing ends (its final snap), so 3D slots can draw sharp now.
-    var cam = { s: c.s, open: open, zoom: zn, flying: !!fl, cx: c.cx, cy: c.cy, r: c.r, vw: vw, h: stageH, key: tp.key, prog: prog, p: sp, still: !fl && !bl && sp === scrollP() };
+    // op: that piece's page progress this frame (its op window may be its own: TX.zFor).
+    var cam = { s: c.s, open: open, zoom: zn, flying: !!fl, cx: c.cx, cy: c.cy, r: c.r, vw: vw, h: stageH, key: tp.key, prog: prog, op: c.ops[tp.key] || 0, p: sp, still: !fl && !bl && sp === scrollP() };
     window.__zoomCam = cam;
     window.dispatchEvent(new CustomEvent('zoomcam', { detail: cam }));
     // URL follows the view: a section route while its page is open, the home route at the overview.
@@ -272,6 +273,9 @@ export function initZoomCamera() {
     for (k = 0; k <= N; k++) U[k] = acc > 0 ? U[k] / acc : k / N;
     var dist = Math.hypot(dest.cx - from.cx, dest.cy - from.cy);
     var dur = inA && inB ? 900 : (dist < 1 && Math.abs(la - lb) < 0.01 ? 300 : 780);
+    // Landing on a page whose transition asks for more time (the guestbook signing itself) takes at least that long.
+    var dk = PIECES[dest.i].key;
+    if ((dest.ops[dk] || 0) >= 1 && !((from.ops[dk] || 0) > 0)) dur = Math.max(dur, TX.flightFor(dk));
     fl = { from: from, dest: dest, la: la, lb: lb, h: h, U: U, N: N, t0: now(), dur: dur, P: P, focus: focusAfter, fromI: from.i };
     setHud(dest.i);
     kick();
@@ -284,9 +288,9 @@ export function initZoomCamera() {
     var u = fl.U[k] + (fl.U[k + 1] - fl.U[k]) * (x - k);
     // Old page out over TX.fout, new page in over TX.fin (fractions of the flight; the default overlaps the end
     // of the zoom instead of starting once the camera has stopped).
-    var fo = 1 - clamp((t - TX.fout[0]) / (TX.fout[1] - TX.fout[0]), 0, 1), fi = clamp((t - TX.fin[0]) / (TX.fin[1] - TX.fin[0]), 0, 1);
+    var fo = 1 - clamp((t - TX.fout[0]) / (TX.fout[1] - TX.fout[0]), 0, 1);
     var ops = {};
-    ORDER.forEach(function (key) { ops[key] = Math.max((A.ops[key] || 0) * fo, (B.ops[key] || 0) * fi); });
+    ORDER.forEach(function (key) { var F = TX.finFor(key), fi = clamp((t - F[0]) / (F[1] - F[0]), 0, 1); ops[key] = Math.max((A.ops[key] || 0) * fo, (B.ops[key] || 0) * fi); });
     // Flying home, the HUD keeps the section being left (B.i would be 0, "Projects") until the zoom-out clears it.
     applyCam({ i: fl.P < 0.5 ? A.i : B.i, s: Math.exp(fl.la + (fl.lb - fl.la) * e - fl.h * 4 * e * (1 - e)), cx: lerp(A.cx, B.cx, u), cy: lerp(A.cy, B.cy, u), r: lerp(A.r, B.r, e), ops: ops });
     if (t < 1) { kick(); return; }
@@ -352,7 +356,9 @@ export function initZoomCamera() {
     if (auto.y === null) auto.y = y;
     else if (Math.abs(y - auto.y) > 3) { autoStop(); return; }
     var prevY = auto.y;
-    auto.y = Math.min(max, auto.y + (stageH * 1.6 / AUTO_SECS) * dt);
+    // A page transition may ask for a slower pass while it plays (the guestbook note signing itself).
+    var ac = camAtP(scrollP()), ak = PIECES[ac.i].key, pace = TX.paceFor(ak, ac.ops[ak] || 0);
+    auto.y = Math.min(max, auto.y + (stageH * 1.6 / AUTO_SECS) * pace * dt);
     // Crossing a section's hold point (P = k + 0.5, its page fully open) this frame: stop exactly there and hold.
     var k = -1, hold = false, holdY = 0;
     for (var j = 0; j < ORDER.length && !hold; j++) {

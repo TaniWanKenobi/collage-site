@@ -181,7 +181,9 @@ const PAGE = (C, key, dir) => `(async () => {
   // Scroll positions: the zoom-in (u 0.08..0.36) or the zoom-out (u 0.64..0.92) of segment i, in small steps.
   // One scroll pixel per step (fractional steps would round to repeated positions and read as stalls).
   // Fast: big steps (a hard wheel flick), about 2% of the segment each, with no wait for the camera to catch up.
-  const ys = [], ya = Math.round(top0 + (i + (DIR === 'entry' ? 0.08 : 0.64)) * H * 1.6), yb = Math.round(top0 + (i + (DIR === 'entry' ? 0.36 : 0.92)) * H * 1.6);
+  // The guestbook's sign variant starts as soon as the zoom does (its own op window): its runs cover the whole zoom.
+  const WIDE = KEY === 'guestbook' && !!pg.querySelector('.tx-gbfly');
+  const ys = [], ya = Math.round(top0 + (i + (DIR === 'entry' ? (WIDE ? 0.005 : 0.08) : 0.64)) * H * 1.6), yb = Math.round(top0 + (i + (DIR === 'entry' ? 0.36 : (WIDE ? 0.995 : 0.92))) * H * 1.6);
   const stepPx = FAST ? Math.max(8, Math.round(0.02 * H * 1.6)) : 1;
   for (let y = ya; y <= yb; y += stepPx) ys.push(y);
   const res = {}, hist = {};
@@ -199,7 +201,8 @@ const PAGE = (C, key, dir) => `(async () => {
     }
     // The page's progress as the camera has it (its zoom, log scale, is published as prog).
     const cam = window.__zoomCam, z = cam && cam.key === KEY ? cam.prog : 0;
-    const op = clamp((z - Z0) / (Z1 - Z0), 0, 1);
+    // The camera publishes the page's own op (a builder may have its own window); older builds: from the zoom.
+    const op = cam && cam.key === KEY && typeof cam.op === 'number' ? cam.op : clamp((z - Z0) / (Z1 - Z0), 0, 1);
     if (op <= 0 || op >= 1 || !pg.classList.contains('tx-obj-on')) { for (const k in hist) hist[k] = null; continue; }
     frames++; opMin = Math.min(opMin, op); opMax = Math.max(opMax, op);
     const W = pg.offsetWidth, Hh = pg.offsetHeight, k = panel.offsetWidth / W;
