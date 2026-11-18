@@ -515,8 +515,8 @@ export function initZoomCamera() {
   window.addEventListener('looks:change', function (e) {
     var d = e.detail || {};
     if (d.key === 'smooth') setSmooth(d.value);
-    if (d.key !== 'tx' && d.key !== 'gb') return;
-    // ?gb= picks the guestbook's object builder: set the current transition up again (it reads the URL).
+    if (d.key !== 'tx' && d.key !== 'gb' && d.key !== 'doodle') return;
+    // ?gb= / ?doodle= pick the guestbook's object builder and its doodle: set the current transition up again (it reads the URL).
     var txq = /[?&]tx=([\w+, -]+)/.exec(location.search);
     TX.set(d.key === 'tx' ? d.value || '' : txq ? decodeURIComponent(txq[1]) : '');
     if (isPhone() || !cur) return;

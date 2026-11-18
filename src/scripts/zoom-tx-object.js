@@ -21,6 +21,8 @@
 // Helper elements are made once per page (setup) and only shown mid-transition. Clones of the page (map, book)
 // are refreshed whenever a transition starts from rest, so they always match what the real page shows.
 
+import { plan as doodlePlan, STYLE as DOODLE_STYLE } from './gb-doodles.js';
+
 var clamp = function (v, a, b) { return Math.min(b, Math.max(a, v)); };
 var ss = function (t) { return t * t * (3 - 2 * t); };
 var seg = function (op, a, b) { return ss(clamp((op - a) / (b - a), 0, 1)); };
@@ -631,15 +633,10 @@ function note(x) {
 // out per frame between the note's box (the cover: the panel, scaled up by 1/k) and the card's (its rect and tilt in
 // the wall), with its padding, type size, gaps, footer and shadow easing from the note's to the card's. Same paper
 // colour at both ends, so there is no swap: at op 1 the copy is exactly the card it lands on.
-// The signature: strokes in a 160 x 64 box (the SVG keeps its aspect), each drawn over its share of the signing.
-var GB_SIGN = [
-  { d: 'M12,40 C14,24 24,12 30,20 C35,27 25,42 22,50 C29,36 37,26 42,33 C46,39 39,47 46,45 C52,43 53,31 58,34 C62,37 56,46 62,46 C68,45 70,33 75,30 C71,40 72,47 78,45 C84,43 86,33 91,33 C87,41 89,48 95,45 C101,41 104,27 109,21', c: 'var(--ink)', a: 0, b: 0.6 },
-  { d: 'M16,55 C46,50 88,53 126,47', c: 'var(--ink)', a: 0.64, b: 0.82 },
-  { d: 'M134,35 C125,29 120,23 124,18 C127,15 131,17 134,22 C135,17 140,15 143,18 C147,23 142,29 134,35', c: 'var(--surface)', a: 0.86, b: 1 },
-];
+// The signature or doodle comes from gb-doodles.js (?doodle=; data only, recorded strokes welcome).
 var GB_DOTS = ['var(--ink)', 'var(--surface)', 'var(--deco)', 'var(--accent)'];
 var GB = { sign: [0.03, 0.34], land: [0.36, 0.9], tilt: -1 };
-export function gbSignCard() {
+export function gbSignCard(D) {
   var li = document.createElement('li');
   li.className = 'gb-note is-tint gb-you';
   li.setAttribute('aria-hidden', 'true');
@@ -647,8 +644,8 @@ export function gbSignCard() {
   li.style.setProperty('--tilt', GB.tilt + 'deg');
   // Two lines, as the collage note sets it at its width, so the title never re-wraps on the way.
   li.innerHTML = '<span class="gb-you-h">sign my<br>guestbook</span>'
-    + '<span class="gb-you-box"><svg class="gb-you-svg" viewBox="0 0 160 64" preserveAspectRatio="xMidYMid meet">'
-    + GB_SIGN.map(function (s) { return '<path d="' + s.d + '" pathLength="1" fill="none" stroke="' + s.c + '" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>'; }).join('')
+    + '<span class="gb-you-box"><svg class="gb-you-svg" viewBox="' + D.box + '" preserveAspectRatio="xMidYMid meet">'
+    + D.paths.map(function (d) { return '<path d="' + d + '" pathLength="1" fill="none" stroke="' + DOODLE_STYLE.color + '" stroke-width="' + DOODLE_STYLE.width + '" stroke-linecap="round" stroke-linejoin="round"/>'; }).join('')
     + '</svg><span class="mono gb-you-l">draw something →</span><span class="gb-you-dots">'
     + GB_DOTS.map(function (c) { return '<i style="background:' + c + '"></i>'; }).join('') + '</span></span>'
     + '<div class="gb-meta mono"><span>— you</span><span>today</span></div>';
@@ -664,7 +661,8 @@ function slotIn(el, ref) {
 }
 function signNote(x) {
   var list = x.zs.querySelector('[data-gb-list]');
-  var card = gbSignCard();
+  var dm = /[?&]doodle=([\w-]+)/.exec(location.search), D = doodlePlan(dm ? dm[1] : '');
+  var card = gbSignCard(D);
   if (list) list.insertBefore(card, list.firstChild);
   var fly = inertClone(card);
   fly.classList.add('tx-o', 'tx-gbfly');
@@ -693,10 +691,10 @@ function signNote(x) {
     draw: function (S, op, W, H, k) {
       if (!R) measure();
       var pw = x.panel.offsetWidth, ph = boxH(x.panel), ext = F ? F.dy + F.h : 0, Hp = (ph + ext) / k;
-      // 1. Signing: each stroke reveals over its share of the window (dashoffset 1 -> 0 on a unit pathLength).
-      var sg = seg(op, GB.sign[0], GB.sign[1]);
-      GB_SIGN.forEach(function (s, i) {
-        var p = clamp((sg - s.a) / (s.b - s.a), 0, 1);
+      // 1. Signing: the strokes in order, each revealed (dashoffset 1 -> 0 on a unit pathLength) over its own time.
+      // Linear in op, so a recorded doodle replays at its real relative speed.
+      var sg = clamp((op - GB.sign[0]) / (GB.sign[1] - GB.sign[0]), 0, 1);
+      D.at(sg).forEach(function (p, i) {
         S.set(paths[i], 'strokeDasharray', '1 1');
         S.set(paths[i], 'strokeDashoffset', String(+(1 - p).toFixed(4)));
         S.set(paths[i], 'opacity', p > 0 ? '1' : '0');

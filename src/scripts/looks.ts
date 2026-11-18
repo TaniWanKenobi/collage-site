@@ -17,6 +17,9 @@ const GROUPS: Group[] = [
     ['', 'object'], ['fade', 'fade'], ['morph', 'morph'], ['iris', 'iris'], ['paper', 'paper'], ['dither', 'dither']] },
   // The guestbook's object transition: the note peels off the pad, or signs itself and joins the wall (?gb=sign).
   { key: 'gb', label: 'Guestbook', def: '', opts: [['', 'peel'], ['sign', 'sign']] },
+  // What the note signs itself with under "sign" (?doodle=; the keys and drawings are in gb-doodles.js).
+  { key: 'doodle', label: 'Doodle (sign)', def: '', opts: [
+    ['', 'scrawl'], ['cursive', 'cursive T.'], ['initial', 'initial'], ['hi', 'hi! :)'], ['sun', 'sun'], ['cat', 'cat'], ['star', 'star'], ['plane', 'paper plane']] },
   { key: 'music', label: 'Music', def: '', opts: [
     ['', 'off'], ['explore', 'explore'], ['shop', 'shop'], ['voting', 'voting'], ['waves', 'waves'],
     ['penne', 'penne'], ['wrapped', 'wrapped'], ['stash', 'stash'], ['counterspell', 'counterspell'], ['littlething', 'littlething'], ['ranaway', 'ran away'],
