@@ -1,5 +1,5 @@
 // "Looks" picker (temporary, lives in the A/B panel): switches the URL-driven variants — section nav (?nav=),
-// section transition (?tx=), shader background (?bg=), music (?music=), whoosh (?whoosh=) and scroll smoothing
+// section transition (?tx=), guestbook transition (?gb=), shader background (?bg=), music (?music=), whoosh (?whoosh=) and scroll smoothing
 // (?smooth=), colour theme (?theme=) and the photo's cropped edge (?edge=) — live, in place. A pick rewrites the query (replaceState, so the link and a reload keep the look),
 // then sends a window "looks:change" event { key, value } that the module concerned applies at once
 // (nav-styles.ts, zoom-camera.js for tx + smooth, shader-bg.ts, sound.ts, theme.ts). Modules that load only when their
@@ -15,6 +15,11 @@ const GROUPS: Group[] = [
   { key: 'theme', label: 'Theme', def: THEME_DEF, opts: [] }, // preset chips with swatches + a paste box (themeControl)
   { key: 'tx', label: 'Transition', def: '', opts: [
     ['', 'object'], ['fade', 'fade'], ['morph', 'morph'], ['iris', 'iris'], ['paper', 'paper'], ['dither', 'dither']] },
+  // The guestbook's object transition: the note peels off the pad, or signs itself and joins the wall (?gb=sign).
+  { key: 'gb', label: 'Guestbook', def: '', opts: [['', 'peel'], ['sign', 'sign']] },
+  // What the note signs itself with under "sign" (?doodle=; the keys and drawings are in gb-doodles.js).
+  { key: 'doodle', label: 'Doodle (sign)', def: '', opts: [
+    ['', 'scrawl'], ['cursive', 'cursive T.'], ['initial', 'initial'], ['hi', 'hi! :)'], ['sun', 'sun'], ['cat', 'cat'], ['star', 'star'], ['plane', 'paper plane']] },
   { key: 'music', label: 'Music', def: '', opts: [
     ['', 'off'], ['explore', 'explore'], ['shop', 'shop'], ['voting', 'voting'], ['waves', 'waves'],
     ['penne', 'penne'], ['wrapped', 'wrapped'], ['stash', 'stash'], ['counterspell', 'counterspell'], ['littlething', 'littlething'], ['ranaway', 'ran away'],

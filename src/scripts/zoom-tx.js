@@ -57,6 +57,12 @@ export function initTx(o) {
   var m = /[?&]tx=([\w+, -]+)/.exec(location.search);
   var name = 'object', stagger = false, last = {}, extra = {}, veil = null, objs = {};
   var api = { name: name, stagger: stagger, z: VARIANTS.object.z, fin: VARIANTS.object.fin, fout: VARIANTS.object.fout, page: page, frame: frame, set: set };
+  // Per page: an object builder may bring its own op window over the zoom / the flight, a longer flight and a
+  // slower auto-scroll while it plays (zoom-tx-object.js signNote). Otherwise the variant's.
+  api.zFor = function (k) { var b = objs[k]; return (b && b.z) || api.z; };
+  api.finFor = function (k) { var b = objs[k]; return (b && b.fin) || api.fin; };
+  api.flightFor = function (k) { var b = objs[k]; return (b && b.flight) || 0; };
+  api.paceFor = function (k, op) { var b = objs[k]; return b && b.pace ? b.pace(op) : 1; };
 
   function put(el, prop, val, id) {
     if (!el || last[id] === val) return;

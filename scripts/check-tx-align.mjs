@@ -6,7 +6,8 @@
 //            layer is meant to cover, computed independently: the Tamagotchi's OLED recess projected through the
 //            matrix the 3D model last drew with, the book art's page quads (natural px, mapped through the art's
 //            own box), the photo stack's cover / the album's polaroid window, the map's folded packet, the trophy's
-//            halves (the art's), the note, the stamp.
+//            halves (the art's), the note, the stamp. With ?gb=sign in --url the guestbook is the signing variant: its
+//            flying note is checked on the panel before it moves and on the wall's "your entry here" card once landed.
 //   jump   - follows each layer's corners in the piece's own frame (screen px, relative to the panel) and flags a
 //            step whose movement differs from the previous step's by more than 2 px (a second difference, so steady
 //            fast motion is fine but anything that suddenly snaps, resizes or appears offset is caught).
@@ -49,10 +50,13 @@ const consts = {
   BOOK_R: JSON.parse(grab(/var BOOK_R = (\[\[.*?\]\]);/)),
   BOOK_L: JSON.parse(grab(/var BOOK_L = (\[\[.*?\]\]);/)),
   DOOR: Function('return ' + grab(/var DOOR = (\{[^}]*\})/))(),
+  GB: Function('return ' + grab(/var GB = (\{[^}]*\})/))(),
 };
 
-// On Windows agent-browser is an npm .cmd shim, which Node only runs through a shell (every argument here is shell-safe).
-const ab = (...a) => execFileSync('agent-browser', ['--session', SESSION, ...a], { encoding: 'utf8', maxBuffer: 64 << 20, timeout: 600000, shell: process.platform === 'win32' }).trim();
+// On Windows agent-browser is an npm .cmd shim, which Node only runs through a shell: an argument with a shell
+// character in it (a URL's "&") is quoted.
+const shq = (s) => (process.platform === 'win32' && /[&|<>^ ]/.test(s) ? '"' + s + '"' : s);
+const ab = (...a) => execFileSync('agent-browser', ['--session', SESSION, ...a.map(shq)], { encoding: 'utf8', maxBuffer: 64 << 20, timeout: 600000, shell: process.platform === 'win32' }).trim();
 // Scripts go in on stdin (a Windows command line is capped at 8 kB).
 const evalJs = (js) => {
   const out = execFileSync('agent-browser', ['--session', SESSION, 'eval', '--stdin'], { input: js, encoding: 'utf8', maxBuffer: 64 << 20, timeout: 600000, shell: process.platform === 'win32' }).trim();
@@ -170,6 +174,19 @@ const PAGE = (C, key, dir) => `(async () => {
       const cover = panel.querySelector('[data-cover]'), ca = affine(cover);
       L.push({ name: 'packet', el: q('.tx-foot'), size: null, target: (o) => o <= 0.03 ? [ca(0, 0), ca(cover.offsetWidth, 0), ca(cover.offsetWidth, hgt(cover)), ca(0, hgt(cover))] : (o >= 0.9 ? panRect : null) });
       L.push({ name: 'page', el: zs, size: [W, Hp], target: (o) => o >= 0.9 ? panRect : null });
+    } else if (KEY === 'guestbook' && q('.tx-gbfly')) {
+      // ?gb=sign: the signed note is the panel (plus the collage note's footer under it) until it starts to move, and
+      // the wall's first card once it has landed.
+      const fly = q('.tx-gbfly'), card = zs.querySelector('[data-gb-you]'), foot = zp.querySelector(':scope > span.mono');
+      const ext = foot ? foot.offsetTop + hgt(foot) - (panel.offsetTop + ph) : 0;
+      const start = [pan(0, 0), pan(pw, 0), pan(pw, ph + ext), pan(0, ph + ext)];
+      // Its size is fractional and changes every frame (offsetWidth would round it): read the exact one.
+      L.push({ name: 'card', el: fly, size: [parseFloat(getComputedStyle(fly).width) || 0, hgt(fly)], target: (o) => {
+        if (o <= C.GB.land[0]) return start;
+        if (o >= C.GB.land[1] && card) return corners(card, parseFloat(getComputedStyle(card).width), hgt(card));
+        return null;
+      } });
+      L.push({ name: 'page', el: zs, size: [W, Hp], target: () => panRect });
     } else if (KEY === 'guestbook') {
       L.push({ name: 'note', el: q('.tx-skin'), size: [W, Hp], target: () => panRect });
       L.push({ name: 'page', el: zs, size: [W, Hp], target: () => panRect });
@@ -183,7 +200,9 @@ const PAGE = (C, key, dir) => `(async () => {
   // Scroll positions: the zoom-in (u 0.08..0.36) or the zoom-out (u 0.64..0.92) of segment i, in small steps.
   // One scroll pixel per step (fractional steps would round to repeated positions and read as stalls).
   // Fast: big steps (a hard wheel flick), about 2% of the segment each, with no wait for the camera to catch up.
-  const ys = [], ya = Math.round(top0 + (i + (DIR === 'entry' ? 0.08 : 0.64)) * H * 1.6), yb = Math.round(top0 + (i + (DIR === 'entry' ? 0.36 : 0.92)) * H * 1.6);
+  // The guestbook's sign variant starts as soon as the zoom does (its own op window): its runs cover the whole zoom.
+  const WIDE = KEY === 'guestbook' && !!pg.querySelector('.tx-gbfly');
+  const ys = [], ya = Math.round(top0 + (i + (DIR === 'entry' ? (WIDE ? 0.005 : 0.08) : 0.64)) * H * 1.6), yb = Math.round(top0 + (i + (DIR === 'entry' ? 0.36 : (WIDE ? 0.995 : 0.92))) * H * 1.6);
   const stepPx = FAST ? Math.max(8, Math.round(0.02 * H * 1.6)) : 1;
   for (let y = ya; y <= yb; y += stepPx) ys.push(y);
   const res = {}, hist = {};
@@ -201,7 +220,8 @@ const PAGE = (C, key, dir) => `(async () => {
     }
     // The page's progress as the camera has it (its zoom, log scale, is published as prog).
     const cam = window.__zoomCam, z = cam && cam.key === KEY ? cam.prog : 0;
-    const op = clamp((z - Z0) / (Z1 - Z0), 0, 1);
+    // The camera publishes the page's own op (a builder may have its own window); older builds: from the zoom.
+    const op = cam && cam.key === KEY && typeof cam.op === 'number' ? cam.op : clamp((z - Z0) / (Z1 - Z0), 0, 1);
     if (op <= 0 || op >= 1 || !pg.classList.contains('tx-obj-on')) { for (const k in hist) hist[k] = null; continue; }
     frames++; opMin = Math.min(opMin, op); opMax = Math.max(opMax, op);
     const W = pg.offsetWidth, Hh = pg.offsetHeight, k = panel.offsetWidth / W;

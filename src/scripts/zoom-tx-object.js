@@ -15,10 +15,13 @@
 //   photos    (photo stack) the top photo lifts and flies to its own polaroid in the album (shared element) while
 //                           the rest of the stack fans out to their slots
 //   guestbook (sticky note) the note peels off the pad from its corner (real fold geometry); the sheet under it is the page
+//                           (?gb=sign, A/B: the note signs itself and drops into the guestbook wall as its first card)
 //   contact   (stamp)       the stamp's face is an envelope: the flap opens, the letter slides out, the envelope
 //                           drops away and the letter is the page
 // Helper elements are made once per page (setup) and only shown mid-transition. Clones of the page (map, book)
 // are refreshed whenever a transition starts from rest, so they always match what the real page shows.
+
+import { plan as doodlePlan, STYLE as DOODLE_STYLE } from './gb-doodles.js';
 
 var clamp = function (v, a, b) { return Math.min(b, Math.max(a, v)); };
 var ss = function (t) { return t * t * (3 - 2 * t); };
@@ -644,6 +647,126 @@ function note(x) {
   };
 }
 
+// ---------------------------------------------------------------- guestbook, ?gb=sign: the note signs itself and joins the wall
+// A/B variant of note() (the Looks picker's "Guestbook" group). The note's own "draw something" box gets signed
+// stroke by stroke (a dashoffset reveal on a few hand-drawn paths, scrubbed by op), then the signed note shrinks,
+// turns and drops into the first slot of the guestbook wall while the camera pushes into the page and the rest of the
+// guestbook fades in around it. The wall's first slot is a local-only "your entry here" card (.gb-you, never sent
+// anywhere) that the builder adds to the wall while this variant is on; the flying note is a copy of that card, laid
+// out per frame between the note's box (the cover: the panel, scaled up by 1/k) and the card's (its rect and tilt in
+// the wall), with its padding, type size, gaps, footer and shadow easing from the note's to the card's. Same paper
+// colour at both ends, so there is no swap: at op 1 the copy is exactly the card it lands on.
+// The signature or doodle comes from gb-doodles.js (?doodle=; data only, recorded strokes welcome).
+var GB_DOTS = ['var(--ink)', 'var(--surface)', 'var(--deco)', 'var(--accent)'];
+// Pacing: this variant has its own op window over the camera's zoom (z: from the moment the zoom toward the note
+// starts, not zoom-tx.js's object window [0.3, 0.985]), so the signing gets about the first half of the zoom-in
+// scroll and the shrink-and-land the rest. A click flight to the page lasts FLIGHT ms (fin: the whole flight), and
+// the auto-scroll tour slows to PACE while the note signs, so both show the drawing for about 1.3 s.
+var GB = { sign: [0, 0.62], land: [0.65, 0.94], tilt: -1, z: [0.01, 0.985], fin: [0, 1], flight: 2100, pace: 0.6 };
+export function gbSignCard(D) {
+  var li = document.createElement('li');
+  li.className = 'gb-note is-tint gb-you';
+  li.setAttribute('aria-hidden', 'true');
+  li.setAttribute('data-gb-you', '');
+  li.style.setProperty('--tilt', GB.tilt + 'deg');
+  // Two lines, as the collage note sets it at its width, so the title never re-wraps on the way.
+  li.innerHTML = '<span class="gb-you-h">sign my<br>guestbook</span>'
+    + '<span class="gb-you-box"><svg class="gb-you-svg" viewBox="' + D.box + '" preserveAspectRatio="xMidYMid meet">'
+    + D.paths.map(function (d) { return '<path d="' + d + '" pathLength="1" fill="none" stroke="' + DOODLE_STYLE.color + '" stroke-width="' + DOODLE_STYLE.width + '" stroke-linecap="round" stroke-linejoin="round"/>'; }).join('')
+    + '</svg><span class="mono gb-you-l">draw something →</span><span class="gb-you-dots">'
+    + GB_DOTS.map(function (c) { return '<i style="background:' + c + '"></i>'; }).join('') + '</span></span>'
+    + '<div class="gb-meta mono"><span>— you</span><span>today</span></div>';
+  return li;
+}
+// quadIn with the box's exact (unrounded) size: grid cards are fractional px wide.
+function slotIn(el, ref) {
+  var q = quadIn(el, ref);
+  if (!q) return null;
+  var w = parseFloat(getComputedStyle(el).width) || q.w, h = boxH(el);
+  var ca = Math.cos(q.a * PI / 180), sa = Math.sin(q.a * PI / 180), dw = (w - q.w) / 2, dh = (h - q.h) / 2;
+  return { cx: q.cx + dw * ca - dh * sa, cy: q.cy + dw * sa + dh * ca, w: w, h: h, a: q.a };
+}
+function signNote(x) {
+  var list = x.zs.querySelector('[data-gb-list]');
+  var dm = /[?&]doodle=([\w-]+)/.exec(location.search), D = doodlePlan(dm ? dm[1] : '');
+  var card = gbSignCard(D);
+  if (list) list.insertBefore(card, list.firstChild);
+  var fly = inertClone(card);
+  fly.classList.add('tx-o', 'tx-gbfly');
+  fly.removeAttribute('data-gb-you');
+  x.pg.appendChild(fly);
+  var paths = fly.querySelectorAll('path'), head = fly.querySelector('.gb-you-h');
+  var label = fly.querySelector('.gb-you-l'), meta = fly.querySelector('.gb-meta');
+  // The box only fills what is left (the card's own min-height would push it past the panel at the start).
+  fly.querySelector('.gb-you-box').style.minHeight = '0';
+  // The collage note's own footer (— you / today, under the panel) is the card's footer: the flying note starts
+  // tall enough to take it in (same paper), its footer drawn exactly where the collage one is, which then hides.
+  var foot = x.zp && x.zp.querySelector(':scope > span.mono');
+  var R = null, mh = 0, F = null, mw = -1;
+  // Measured when the transition starts (refresh) and again only if the panel was re-laid out (a resize: objectTx
+  // re-measures x.pw), never per frame: a layout read after the frame's style writes forces a style + layout pass.
+  function measure() {
+    mw = x.pw;
+    R = slotIn(card, x.pg); mh = boxH(card.querySelector('.gb-meta'));
+    if (foot && foot.offsetWidth) {
+      var pb = x.panel.offsetTop + boxH(x.panel), fh = boxH(foot);
+      F = { dy: foot.offsetTop - pb, h: fh, fs: parseFloat(getComputedStyle(foot).fontSize) || 10 };
+    } else F = null;
+  }
+  return {
+    hide: [fly],
+    hideCover: true,
+    z: GB.z, fin: GB.fin, flight: GB.flight,
+    pace: function (op) { return op > 0 && op < GB.sign[1] ? GB.pace : 1; },
+    refresh: measure,
+    destroy: function () { card.remove(); },
+    draw: function (S, op, W, H, k) {
+      if (!R || mw !== x.pw) measure();
+      var pw = x.pw, ph = x.ph, ext = F ? F.dy + F.h : 0, Hp = (ph + ext) / k;
+      // 1. Signing: the strokes in order, each revealed (dashoffset 1 -> 0 on a unit pathLength) over its own time.
+      // Linear in op, so a recorded doodle replays at its real relative speed.
+      var sg = clamp((op - GB.sign[0]) / (GB.sign[1] - GB.sign[0]), 0, 1);
+      D.at(sg).forEach(function (p, i) {
+        S.set(paths[i], 'strokeDasharray', '1 1');
+        S.set(paths[i], 'strokeDashoffset', String(+(1 - p).toFixed(4)));
+        S.set(paths[i], 'opacity', p > 0 ? '1' : '0');
+      });
+      S.set(label, 'opacity', String(r2(1 - seg(op, 0.36, 0.6))));
+      // 2. Landing: the note's box (the panel, at 1/k) -> the card's slot (R, page px), one box the whole way.
+      var t = R ? seg(op, GB.land[0], GB.land[1]) : 0, s0 = 1 / k;
+      var Rw = R ? R.w : W, Rh = R ? R.h : Hp, Rx = R ? R.cx : W / 2, Ry = R ? R.cy : Hp / 2, Ra = R ? R.a : 0;
+      var sc = Math.exp(Math.log(s0) * (1 - t));
+      var bw = (W + (Rw - W) * t) / sc, bh = (Hp + (Rh - Hp) * t) / sc;
+      // At t = 0 the box is exactly the panel plus the footer under it (bw = pw, bh = ph + ext), unrounded.
+      if (t === 0) { bw = pw; bh = ph + ext; }
+      var cx = W / 2 + (Rx - W / 2) * t, cy = Hp / 2 + (Ry - Hp / 2) * t;
+      var gap = 6 + 6 * t;
+      S.set(fly, 'display', 'flex');
+      S.set(fly, 'width', +bw.toFixed(3) + 'px'); S.set(fly, 'height', +bh.toFixed(3) + 'px');
+      S.set(fly, 'left', +(cx - bw / 2).toFixed(3) + 'px'); S.set(fly, 'top', +(cy - bh / 2).toFixed(3) + 'px');
+      S.set(fly, 'minHeight', '0');
+      S.set(fly, 'padding', r2(22 * t) + 'px');
+      S.set(fly, 'gap', r2(gap) + 'px');
+      S.set(fly, 'transform', 'rotate(' + +(Ra * t - 3 * Math.sin(PI * t)).toFixed(3) + 'deg) scale(' + +sc.toPrecision(8) + ')');
+      S.set(fly, 'boxShadow', t > 0 ? '0 14px 30px color-mix(in srgb, var(--shadow) ' + r2(45 * t) + '%, transparent)' : 'none');
+      S.set(head, 'fontSize', r2(19 + 3 * t) + 'px');
+      // The footer: at t = 0 the collage note's (its offset under the panel, size, colour), easing to the card's.
+      if (F) {
+        var fh = F.h + (mh - F.h) * t;
+        S.set(meta, 'height', +fh.toFixed(3) + 'px'); S.set(meta, 'lineHeight', +fh.toFixed(3) + 'px');
+        S.set(meta, 'marginTop', +((F.dy - 6) * (1 - t)).toFixed(3) + 'px');
+        S.set(meta, 'fontSize', r2(F.fs + (12 - F.fs) * t) + 'px');
+        S.set(meta, 'color', 'color-mix(in srgb, var(--ink-surface) ' + r2(100 * (1 - t)) + '%, var(--ink))');
+      }
+      if (foot) S.set(foot, 'visibility', 'hidden');
+      // The card it lands on stays hidden until then; the rest of the guestbook comes in around it.
+      S.set(card, 'visibility', 'hidden');
+      var f = String(r2(seg(op, 0.68, 0.92)));
+      Array.prototype.forEach.call(x.zs.children, function (c) { S.set(c, 'opacity', f); });
+    },
+  };
+}
+
 // ---------------------------------------------------------------- contact: the stamp's envelope opens
 var NS = 'http://www.w3.org/2000/svg';
 function svg(parent, cls) {
@@ -723,6 +846,8 @@ function envelope(x) {
 }
 
 var BUILD = { projects: tama, map: map, writing: book, timeline: doors, photos: photos, guestbook: note, contact: envelope };
+// A/B variants of a builder, picked by URL param (the Looks picker rewrites it and asks zoom-tx.js to set up again).
+var ALT = { guestbook: function () { return /[?&]gb=sign(&|$)/.test(location.search) ? signNote : null; } };
 
 // A window resize re-lays the panels out: each page re-measures its panel on its next frame.
 var resized = 0;
@@ -730,7 +855,7 @@ if (typeof window !== 'undefined') window.addEventListener('resize', function ()
 
 // One object transition per page. Returns { page(op, w, h, cs), destroy() } (cs: the camera's world scale).
 export function objectTx(key, pg, cover) {
-  var mk = BUILD[key];
+  var mk = (ALT[key] && ALT[key]()) || BUILD[key];
   if (!mk || !pg || !pg.querySelector('.zs')) return null;
   var x = context(pg, cover), b = mk(x), S = Styler(), prev = 0, sized = -1;
   function rest(op) {
@@ -745,6 +870,9 @@ export function objectTx(key, pg, cover) {
   return {
     hideCover: !!b.hideCover,
     hideCoverAt: b.hideCoverAt || 0,
+    // A builder may pace itself: its own op window over the zoom (z), over a click flight (fin), a minimum flight
+    // time (flight, ms) and an auto-scroll speed factor at op (pace).
+    z: b.z || null, fin: b.fin || null, flight: b.flight || 0, pace: b.pace || null,
     page: function (op, W, H, cs) {
       var mid = op > 0 && op < 1;
       if (!mid) { rest(op); prev = op; return; }

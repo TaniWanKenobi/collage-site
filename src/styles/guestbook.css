@@ -70,3 +70,16 @@
   .gb-submit { transition: none; }
   .gb-submit:not(:disabled):hover { transform: none; }
 }
+
+/* ---- ?gb=sign (A/B): the local-only "your entry here" card the signed sticky note lands on (zoom-tx-object.js
+   signNote adds it; nothing is posted). Same parts as the collage note (StickyNote.astro): title, dashed doodle box with
+   the four pen dots, "— you / today". Type is set explicitly so the copy that flies in (outside the page) matches. ---- */
+.gb-you { justify-content: flex-start; gap: 12px; font-family: var(--font-display); font-size: 16px; line-height: 1.5; }
+.gb-you-h { display: block; font-family: var(--font-display); font-size: 22px; font-weight: 800; line-height: 1; white-space: nowrap; }
+.gb-you-box { position: relative; flex: 1; min-height: 96px; box-sizing: border-box; border: 1.5px dashed var(--ink-surface); border-radius: 3px; display: flex; align-items: flex-end; justify-content: space-between; padding: 5px 6px; }
+.gb-you-svg { position: absolute; left: 6px; top: 4px; width: calc(100% - 12px); height: calc(100% - 18px); overflow: visible; }
+.gb-you-l { font-size: 9px; line-height: 1.5; color: var(--ink-surface); white-space: nowrap; }
+.gb-wall .gb-you-l { visibility: hidden; }
+.gb-you-dots { display: flex; gap: 3px; }
+.gb-you-dots i { display: block; width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 0 1px var(--ink); }
+.gb-you .gb-meta { line-height: 1.5; }
