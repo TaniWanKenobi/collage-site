@@ -19,6 +19,9 @@
 //   sheet  - the Tamagotchi only: the page, the LCD's ink and its pixel grid against the OLED's 16:10 window (easing
 //            into the panel), for the panel's box, not the screen's: on a screen that is not 16:10 they used to hang
 //            off the recess onto the bezel (1536x730, a 125% laptop's browser window: ~100 px).
+//   first  - the map only: at the first scroll pixel of its transition (op ~0.004) a screenshot of the folded packet
+//            is compared pixel for pixel with the scrap itself at the same camera (the transition's layers hidden for
+//            a second screenshot); more than 0.2% of the pixels differing (> 40/255) fails.
 // Screen sizes are WxH or WxH@dpr (device pixel ratio); the defaults cover 125% and 150% Windows laptops, a laptop
 // browser window (the screen less its toolbars, wider than 16:9).
 // Prints a table per screen size; exits 1 on any drift > 1 px or any jump > 2 px.
@@ -26,14 +29,17 @@
 //   node scripts/check-tx-align.mjs [--url http://localhost:4322/collage-site/] [--sizes 1440x900,1536x864@1.25]
 //                                   [--pieces projects,writing] [--session txalign]
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { inflateSync } from 'node:zlib';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const URL0 = arg('--url', 'http://localhost:4322/collage-site/');
 const SIZES = arg('--sizes', '1440x900,1920x1080,1536x864@1.25,1366x768,1280x720,1536x864@1.5,1536x730@1.25').split(',').map((s) => { const [wh, d] = s.split('@'); const [w, h] = wh.split('x').map(Number); return [w, h, Number(d || 1)]; });
 const SESSION = arg('--session', 'txalign');
 const PIECES = arg('--pieces', 'projects,timeline,photos,writing,map,guestbook,contact').split(',');
-const DRIFT = 1, JUMP = 2;
+const DRIFT = 1, JUMP = 2, MAP_OFF = 0.002; // MAP_OFF: share of the map packet's pixels allowed to differ (> 40/255)
 
 // The measured constants live in the transition code; read them from there so the check never goes stale.
 const src = readFileSync(new URL('../src/scripts/zoom-tx-object.js', import.meta.url), 'utf8');
@@ -276,6 +282,65 @@ function runPiece(key, dir) {
   }
 }
 
+// Minimal PNG reader (8-bit RGB / RGBA, non-interlaced: what Chrome's screenshots are): { w, h, ch, px }.
+function readPng(file) {
+  const b = readFileSync(file); let o = 8, w = 0, h = 0, ct = 0; const idat = [];
+  while (o < b.length) {
+    const n = b.readUInt32BE(o), t = b.toString('latin1', o + 4, o + 8), d = b.subarray(o + 8, o + 8 + n);
+    if (t === 'IHDR') { w = d.readUInt32BE(0); h = d.readUInt32BE(4); ct = d[9]; if (d[8] !== 8 || d[12]) throw new Error('png: unsupported'); }
+    else if (t === 'IDAT') idat.push(d); else if (t === 'IEND') break;
+    o += 12 + n;
+  }
+  const ch = ct === 6 ? 4 : ct === 2 ? 3 : 0; if (!ch) throw new Error('png: colour type ' + ct);
+  const raw = inflateSync(Buffer.concat(idat)), st = w * ch, px = Buffer.alloc(st * h);
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (st + 1)], src = raw.subarray(y * (st + 1) + 1, (y + 1) * (st + 1)), row = y * st;
+    for (let x = 0; x < st; x++) {
+      const a = x >= ch ? px[row + x - ch] : 0, up = y ? px[row - st + x] : 0, c = y && x >= ch ? px[row - st + x - ch] : 0;
+      const p = a + up - c, pa = Math.abs(p - a), pb = Math.abs(p - up), pc = Math.abs(p - c);
+      const pred = f === 0 ? 0 : f === 1 ? a : f === 2 ? up : f === 3 ? (a + up) >> 1 : (pa <= pb && pa <= pc ? a : pb <= pc ? up : c);
+      px[row + x] = (src[x] + pred) & 255;
+    }
+  }
+  return { w, h, ch, px };
+}
+// The map's first frame: at the first scroll pixel where the transition is on (op ~0.001) the folded packet must look
+// exactly like the scrap it replaces. Compared pixel for pixel against the scrap itself drawn at the same camera (the
+// transition's layers hidden and the scrap shown for one screenshot), over the scrap's box and its shadow.
+function mapFirstFrame() {
+  const r = evalJs(`(async () => {
+    const raf = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 30))));
+    const track = document.getElementById('zm-track'), H = innerHeight, top0 = scrollY + track.getBoundingClientRect().top;
+    const zp = document.querySelector('#zm-world [data-jump="map"]'), pg = zp.querySelector('[data-page]');
+    let y = Math.round(top0 + 4 * H * 1.6);
+    for (; y < top0 + 4.5 * H * 1.6; y++) { scrollTo({ top: y, behavior: 'instant' }); await raf(); if (pg.classList.contains('tx-obj-on')) break; }
+    const b = zp.querySelector('[data-cover]').getBoundingClientRect(), z = window.__zoomCam.prog;
+    return JSON.stringify({ y, rect: [b.left, b.top, b.right, b.bottom], op: (z - 0.3) / 0.685, iw: innerWidth });
+  })()`);
+  const dir = mkdtempSync(join(tmpdir(), 'txmap-')), A = join(dir, 'tx.png'), B = join(dir, 'scrap.png');
+  try {
+    ab('screenshot', A);
+    evalJs(`(async () => { const zp = document.querySelector('#zm-world [data-jump="map"]');
+      zp.querySelectorAll('.tx-rig, [data-page]').forEach((e) => e.style.setProperty('visibility', 'hidden', 'important'));
+      zp.querySelector('[data-cover]').style.setProperty('opacity', '1', 'important');
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 30)))); return '1'; })()`);
+    ab('screenshot', B);
+    evalJs(`(() => { const zp = document.querySelector('#zm-world [data-jump="map"]');
+      zp.querySelectorAll('.tx-rig, [data-page]').forEach((e) => e.style.removeProperty('visibility'));
+      zp.querySelector('[data-cover]').style.removeProperty('opacity'); return '1'; })()`);
+    const a = readPng(A), c = readPng(B), k = a.w / r.iw, pad = 24;
+    const x0 = Math.max(0, Math.floor((r.rect[0] - pad) * k)), y0 = Math.max(0, Math.floor((r.rect[1] - pad) * k));
+    const x1 = Math.min(a.w, Math.ceil((r.rect[2] + pad) * k)), y1 = Math.min(a.h, Math.ceil((r.rect[3] + pad * 2) * k));
+    let n = 0, off = 0, sum = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      let d = 0;
+      for (let j = 0; j < 3; j++) d = Math.max(d, Math.abs(a.px[(y * a.w + x) * a.ch + j] - c.px[(y * c.w + x) * c.ch + j]));
+      n++; sum += d; if (d > 40) off++;
+    }
+    return { op: r.op, px: n, off, share: off / n, mean: sum / n };
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
 let bad = 0;
 const fmt = (n, w = 7) => (n == null ? '-' : n.toFixed(2)).padStart(w);
 for (const [w, h, dpr] of SIZES) {
@@ -293,6 +358,12 @@ for (const [w, h, dpr] of SIZES) {
       }
       if (!Object.keys(r.res).length) { bad++; console.log(`${key.padEnd(10)} ${dir.padEnd(6)} (no layers measured, ${r.frames} frames)  FAIL`); }
     }
+  }
+  // The map's first frame against the scrap, pixel for pixel (no scroll smoothing: the page opened above).
+  if (PIECES.includes('map')) {
+    const m = mapFirstFrame(), fail = m.share > MAP_OFF;
+    if (fail) bad++;
+    console.log(`map        first  look       op ${m.op.toFixed(4)}: ${m.off} of ${m.px} px differ from the scrap (${(m.share * 100).toFixed(2)}%, mean ${m.mean.toFixed(2)})  ${fail ? 'FAIL' : 'ok'}`);
   }
   // Fast scrolling with the scroll smoothing on (the site's default), Tamagotchi only: drift against the current pose.
   if (PIECES.includes('projects')) {

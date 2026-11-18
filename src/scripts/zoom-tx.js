@@ -126,8 +126,9 @@ export function initTx(o) {
   function page(k, pg, cover, op, w, h, cs) {
     var e = ss(op), mid = op > 0 && op < 1, x = extra[k], ob = objs[k];
     // The cover stays solid under the incoming page (no muddy double exposure) and drops once it is hidden.
-    // An object transition that redraws the piece itself hides it as soon as the transition starts.
-    put(cover, 'opacity', op >= 1 || (ob && ob.hideCover && op > 0) ? '0' : '1', 'c' + k);
+    // An object transition that redraws the piece itself hides it as soon as the transition starts (or, hideCoverAt,
+    // once its own drawing of the piece starts to move).
+    put(cover, 'opacity', op >= 1 || (ob && ob.hideCover && op > ob.hideCoverAt) ? '0' : '1', 'c' + k);
     if (ob) { ob.page(op, w, h, cs); return; }
     if (name === 'object') { put(pg, 'opacity', String(r2(e)), 'o' + k); return; }
     if (name === 'fade') { put(pg, 'opacity', String(r2(e)), 'o' + k); return; }

@@ -257,6 +257,10 @@ function map(x) {
   var mc = x.cover && x.cover.querySelector('.mapcard');
   var rig = div('tx-rig', x.pg);
   var foot = div('tx-foot', rig);
+  // The scrap's own edge: its stacked fold edges and drop shadow (the cover's box-shadow, read when the transition
+  // starts). The packet starts with exactly that, so its first frame is the scrap pixel for pixel (the clone on the
+  // folded panel cannot carry it: a face clips its content), and it hands over to the unfolding sheet's shadow.
+  var edge = div('tx-foot', rig), edgeShadow = '';
   // Right half: back = the map print (the outside of the sheet), front = the page's right half (a clone).
   var B = div('tx-hinge', rig), Bf = div('tx-face', B), Bb = div('tx-face tx-print', B);
   // Bottom-left panel (folded up over the top-left at rest): back = the folded map as it lies on the desk (the
@@ -274,8 +278,13 @@ function map(x) {
   return {
     hide: [rig],
     hideCover: true,
+    // Until the first fold lifts (op 0.03) the packet is the scrap itself: the real cover stays and the rig is not
+    // drawn. Its clone, drawn through the folding panel's 3D transforms, is rastered differently (map lines and text
+    // land a fraction of a pixel off), so a first frame drawn by the rig never matched the scrap pixel for pixel.
+    hideCoverAt: 0.03,
     refreshAt: [0.6, 0.8],
     refresh: function () {
+      edgeShadow = x.cover ? getComputedStyle(x.cover).boxShadow : '';
       if (snap) snap.remove();
       snap = inertClone(x.zs); snapBox.appendChild(snap);
       print();
@@ -289,9 +298,17 @@ function map(x) {
       var a = 180 * (1 - s1), b = -180 * (1 - s2);
       // The packet starts centred on the panel (the scrap's spot) and the sheet slides as it opens.
       S.set(x.pg, 'translate', r2(hw / 2 * (1 - s2) * k) + 'px ' + r2(hh / 2 * (1 - s1) * k) + 'px');
-      S.set(rig, 'display', 'block');
+      S.set(rig, 'display', s1 > 0 ? 'block' : 'none');
       S.set(rig, 'width', W + 'px'); S.set(rig, 'height', H + 'px');
       S.set(foot, 'width', r2(hw * (1 + s2)) + 'px'); S.set(foot, 'height', r2(hh * (1 + s1)) + 'px');
+      // The scrap's edge fades into the sheet's shadow as the first fold lifts.
+      var ef = seg(op, 0.03, 0.2);
+      S.set(foot, 'opacity', String(r2(ef)));
+      S.set(edge, 'display', ef < 1 ? 'block' : 'none');
+      // (in page px: the page is scaled by k into the panel, the cover's shadow is in panel px)
+      S.set(edge, 'boxShadow', edgeShadow.replace(/(-?[\d.]+)px/g, function (m, n) { return r2(n / k) + 'px'; }));
+      S.set(edge, 'opacity', String(r2(1 - ef)));
+      S.set(edge, 'width', r2(hw * (1 + s2)) + 'px'); S.set(edge, 'height', r2(hh * (1 + s1)) + 'px');
       // Real page: only the left half, once the right half starts to swing open; whole once it lies flat.
       S.set(x.zs, 'visibility', s2 > 0 ? '' : 'hidden');
       S.set(x.zs, 'clipPath', s2 < 1 ? clipRect(0, 0, hw, H) : clipRect(0, 0, W, H));
@@ -727,6 +744,7 @@ export function objectTx(key, pg, cover) {
   rest(0);
   return {
     hideCover: !!b.hideCover,
+    hideCoverAt: b.hideCoverAt || 0,
     page: function (op, W, H, cs) {
       var mid = op > 0 && op < 1;
       if (!mid) { rest(op); prev = op; return; }
