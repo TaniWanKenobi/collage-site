@@ -1,0 +1,6 @@
+/* ?hover=preview (scripts/hover-preview.js): the piece plays the start of its own transition on hover instead of the
+   lift and tilt (global.css .zm-lift, Model3D.astro), so those are switched off. */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  html[data-piece-hover="preview"] #zm-world.zm-lift [data-jump]:hover,
+  html[data-piece-hover="preview"] #zm-world.zm-lift .m3d--world[data-morph]:hover { translate: none; rotate: none; }
+}

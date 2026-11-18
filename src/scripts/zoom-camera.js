@@ -3,6 +3,7 @@
 //  - deep links: /<section> routes start zoomed in, and the URL follows what you are looking at.
 import { STACKED_MQ } from './slot-view.js';
 import { initTx } from './zoom-tx.js';
+import { initHoverPreview } from './hover-preview.js';
 
 export function initZoomCamera() {
   'use strict';
@@ -27,6 +28,7 @@ export function initZoomCamera() {
   var dots = Array.prototype.slice.call(document.querySelectorAll('[data-dot]'));
   // How a page enters/leaves its piece (?tx=, scripts/zoom-tx.js): sets the op windows below and draws each frame.
   var TX = null;
+  var HP = null; // hover preview (?hover=preview): hover-preview.js
   // Camera targets: the 16:10 panel of each piece, measured from the markup so it never drifts.
   var PIECES = ORDER.map(function (k) {
     return { key: k, name: NAMES[k], rot: Number(els[k].getAttribute('data-rot')) || 0, cx: 720, cy: 450, px: 720, py: 450, pw: 1440, ph: 900 };
@@ -153,11 +155,7 @@ export function initZoomCamera() {
     cur0 = true;
     ORDER.forEach(function (k) {
       var op = c.ops[k] || 0, pg = pages[k], on = op >= 0.5;
-      // The page's look at this progress (opacity / clip / mask / sheet) and its cover: zoom-tx.js.
-      TX.page(k, pg, covers[k], op, vw, stageH, c.s);
-      // A page at opacity 0 is skipped entirely (no paint, no layers: its sticky header and scroller used to be
-      // composited layers on every frame of the collage). It keeps its layout, so fading in costs one paint.
-      put(pg, 'contentVisibility', op > 0 ? 'visible' : 'hidden', 'v' + k);
+      drawPage(k, c);
       // Fully landed: the page scrolls on its own (and hands the wheel back to the camera at either end).
       var held = op >= 0.99;
       if (held !== pg.classList.contains('is-held')) { pg.classList.toggle('is-held', held); if (!held) pg.scrollTop = 0; }
@@ -184,6 +182,16 @@ export function initZoomCamera() {
     if (world.classList.contains('zm-lift') !== (zn <= 0.3)) world.classList.toggle('zm-lift', zn <= 0.3);
     setHud(zn >= 0.5 || anyOpen ? c.i : -1);
     publish(c, zn);
+  }
+
+  // The page's look at this progress (opacity / clip / mask / sheet) and its cover: zoom-tx.js. Drawn at the hover
+  // preview's pose instead while that is further along (?hover=preview, hover-preview.js).
+  function drawPage(k, c) {
+    var op = c.ops[k] || 0, v = HP ? HP.op(k, op) : op;
+    TX.page(k, pages[k], covers[k], v, vw, stageH, c.s);
+    // A page at opacity 0 is skipped entirely (no paint, no layers: its sticky header and scroller used to be
+    // composited layers on every frame of the collage). It keeps its layout, so fading in costs one paint.
+    put(pages[k], 'contentVisibility', v > 0 ? 'visible' : 'hidden', 'v' + k);
   }
 
   // Tell 3D islands where the camera is: world scale (for canvas resolution) and whether a page covers the world.
@@ -509,6 +517,7 @@ export function initZoomCamera() {
   // Set before measure(): its first applyCam is at scroll 0 and must not rewrite the URL to home.
   urlKey = initial || '';
   TX = initTx({ root: root, stage: stage, pages: pages, covers: covers, order: ORDER, reduce: reduce() });
+  HP = initHoverPreview({ order: ORDER, world: world, reduce: reduce, tx: function () { return TX; }, redraw: function (k) { if (cur && !isPhone()) drawPage(k, cur); } });
   measure();
   // The Looks picker (scripts/looks.ts) switches the transition and the smoothing live. A new transition is
   // redrawn at once for where the camera is (a flight in progress just carries on with it).
