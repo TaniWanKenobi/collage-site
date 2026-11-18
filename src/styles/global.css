@@ -116,6 +116,11 @@ html[data-edge="frame"] .ge-frame { display: block; }
 /* Collage pieces */
 .zp { position: absolute; z-index: 10; box-sizing: border-box; transform-origin: 50% 50%; }
 #zm-world .zp { cursor: pointer; }
+/* While the camera moves (zoom-camera.js sets will-change on #zm-world), each of its children is its own layer too.
+   The world layer is re-made at a new raster scale several times per section; with the children split out, a re-make
+   re-rasters only what changed instead of the whole collage as one big layer. Flick test (1536x730@1.25): raster
+   ms and frames over 50 ms roughly halved. At rest the children drop back into the world and repaint sharp. */
+#zm-world[style*="will-change"] > * { will-change: transform; }
 a.zp { display: block; color: inherit; text-decoration: none; }
 .zpanel { position: relative; flex: none; }
 /* Section page inside a card: laid out at the real viewport size by the camera (zoom-camera.js geom), scrolls once landed. */
