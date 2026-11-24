@@ -13,7 +13,7 @@ const Tag = desk ? 'div' : 'a';
 <Tag class="zp" {...attrs} style="left: calc(70px - var(--ex, 0px) * 0.6); top: 336px; width: 236px; height: 110px; display: flex; border-radius: 6px; box-shadow: 0 14px 30px color-mix(in srgb, var(--shadow) 55%, transparent); transform: rotate(-4deg)">
 <div class="zpanel" style="width: 176px; height: 110px; background-color: var(--accent); border-radius: 6px 0 0 6px">
 <div data-cover={desk ? 'timeline' : undefined} style="position: absolute; inset: 0; box-sizing: border-box; padding: 16px 18px; display: flex; flex-direction: column; justify-content: center; color: var(--on-accent)">
-<span style="font-weight: 800; font-size: 32px; line-height: 1; letter-spacing: -0.02em">Wins</span>
+<span style="font-weight: 600; font-size: 32px; line-height: 1; letter-spacing: -0.02em">Wins</span>
 </div>
 {desk && <ZoomPage section="timeline" panelWidth={PANEL_W} />}
 </div>

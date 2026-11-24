@@ -15,7 +15,7 @@ const Tag = desk ? 'div' : 'a';
 <span aria-hidden="true" class="tape t-purple" style="top: -12px; left: 58px; width: 88px; transform: rotate(-3deg)"></span>
 <div class="zpanel" style="width: 176px; height: 110px; background-color: var(--paper)">
 <div data-cover={desk ? 'guestbook' : undefined} style="position: absolute; inset: 0; display: flex; flex-direction: column; gap: 6px">
-<span style="font-family: var(--font-display); font-size: 19px; font-weight: 800; line-height: 1">sign my guestbook</span>
+<span style="font-family: var(--font-display); font-size: 19px; font-weight: 600; line-height: 1">sign my guestbook</span>
 <span aria-hidden="true" style="position: relative; flex: 1; border: 1.5px dashed var(--ink-surface); border-radius: 3px; display: flex; align-items: flex-end; justify-content: space-between; padding: 5px 6px">
 <span class="mono" style="font-size: 9px; color: var(--ink-surface)">draw something →</span>
 <span style="display: flex; gap: 3px">{['var(--ink)', 'var(--surface)', 'var(--deco)', 'var(--accent)'].map((c) => <span style={`width: 9px; height: 9px; border-radius: 50%; background: ${c}; box-shadow: 0 0 0 1px var(--ink)`}></span>)}</span>

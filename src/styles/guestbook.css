@@ -5,8 +5,8 @@
 .gb-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* ---- the form: a taped sheet of paper ---- */
-.gb-form { position: relative; box-sizing: border-box; padding: 26px 22px 22px; background: var(--paper); color: var(--ink); box-shadow: 0 14px 30px color-mix(in srgb, var(--shadow) 50%, transparent); transform: rotate(-0.6deg); }
-.gb-form-h { margin: 0 0 6px; font-family: var(--font-hand); font-weight: 800; font-size: 26px; line-height: 1.05; }
+.gb-form { position: relative; box-sizing: border-box; padding: 28px 24px 24px; background: var(--paper); color: var(--ink); box-shadow: 0 14px 30px color-mix(in srgb, var(--shadow) 50%, transparent); transform: rotate(-0.6deg); }
+.gb-form-h { margin: 0 0 8px; font-family: var(--font-hand); font-weight: 600; font-size: 26px; line-height: 1.05; }
 .gb-status { margin: 0 0 16px; font-size: 12px; line-height: 1.5; color: color-mix(in srgb, var(--ink-surface) 75%, var(--ink)); }
 .gb-fields { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 .gb-fields:disabled { opacity: .55; }

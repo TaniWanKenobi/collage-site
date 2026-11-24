@@ -15,7 +15,7 @@
 .blog-day { font-size: 34px; font-weight: 500; line-height: 1; }
 
 .blog-main { min-width: 0; }
-.blog-title { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: 23px; line-height: 1.2; letter-spacing: -0.015em; }
+.blog-title { margin: 0; font-family: var(--font-display); font-weight: 600; font-size: 23px; line-height: 1.2; letter-spacing: -0.015em; }
 .zs .blog-title a, .blog-title a { color: var(--text); text-decoration: none; }
 .blog-excerpt { margin: 6px 0 0; max-width: 64ch; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .blog-meta { margin: 8px 0 0; font-size: 13px; color: var(--deco); }
@@ -41,8 +41,8 @@
 
 .prose > :first-child { margin-top: 0; }
 .prose p, .prose ul, .prose ol, .prose blockquote, .prose pre { margin: 0 0 1.15em; }
-.prose h2 { margin: 1.8em 0 .5em; font-weight: 800; font-size: 28px; line-height: 1.2; letter-spacing: -0.02em; }
-.prose h3 { margin: 1.5em 0 .4em; font-weight: 700; font-size: 22px; line-height: 1.25; }
+.prose h2 { margin: 1.8em 0 .5em; font-weight: 600; font-size: 28px; line-height: 1.2; letter-spacing: -0.02em; }
+.prose h3 { margin: 1.5em 0 .4em; font-weight: 600; font-size: 22px; line-height: 1.25; }
 .prose a { color: var(--accent-ink); }
 .prose em { color: var(--muted); }
 .prose ul, .prose ol { padding-left: 1.3em; }

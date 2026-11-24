@@ -47,7 +47,7 @@ a { color: var(--accent-ink); } a:hover { color: var(--text); }
    collage and the GPU re-ran that blur every scroll frame. The art is padded 22px left/right, 10px top, 34px bottom. */
 .sticker-art { position: absolute; left: -22px; top: -10px; width: calc(100% + 44px); height: calc(100% + 44px); max-width: none; object-fit: contain; pointer-events: none; }.sticker-deco { pointer-events: none; }
 /* label-maker strip naming a sticker */
-.label-tape { position: absolute; z-index: 2; padding: 3px 9px; background: var(--accent); color: var(--on-accent); font-size: 13px; font-weight: 700; letter-spacing: .12em; box-shadow: 0 3px 6px color-mix(in srgb, var(--shadow) 45%, transparent); pointer-events: none; }
+.label-tape { position: absolute; z-index: 2; padding: 3px 9px; background: var(--accent); color: var(--on-accent); font-size: 13px; font-weight: 600; letter-spacing: .12em; box-shadow: 0 3px 6px color-mix(in srgb, var(--shadow) 45%, transparent); pointer-events: none; }
 /* the old map scrap's grid, drawn over the baked map */
 .mapcard-grid { position: absolute; inset: 0; pointer-events: none; background-image: linear-gradient(color-mix(in srgb, var(--accent) 16%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--accent) 16%, transparent) 1px, transparent 1px); background-size: 20px 20px; }
 .tape-credit { font-size: 11px; color: var(--muted); }
@@ -375,7 +375,7 @@ html[data-theme] .places-map::after { content: ""; position: absolute; inset: 0;
 .leaflet-tooltip.places-tip::before { display: none; }
 .places-card { font-family: var(--font-display); position: relative; margin-left: 18px; width: min(420px, calc(100% - 36px)); box-sizing: border-box; padding: 16px 18px 18px; background: var(--paper); color: var(--ink); box-shadow: 0 14px 30px color-mix(in srgb, var(--shadow) 55%, transparent); transform: rotate(-1.5deg); animation: places-in .22s cubic-bezier(.3,1.4,.5,1); }
 .places-card[hidden] { display: none; }
-.places-card h3 { margin: 0 0 6px; font-size: 24px; line-height: 1.1; font-weight: 800; letter-spacing: -0.01em; }
+.places-card h3 { margin: 0 0 6px; font-size: 24px; line-height: 1.1; font-weight: 600; letter-spacing: -0.01em; }
 .places-when { margin: 0 0 4px; font-size: 11px; color: var(--ink-surface); }
 .places-note { margin: 0; font-size: 16px; line-height: 1.45; }
 .places-x { position: absolute; right: 6px; top: 4px; width: 32px; height: 32px; border: 0; background: transparent; color: var(--ink); font-size: 22px; cursor: pointer; }
