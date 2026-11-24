@@ -20,7 +20,7 @@
 .acc-card { position: relative; display: flex; background: var(--bg); border-radius: 8px; box-shadow: 0 14px 30px color-mix(in srgb, var(--shadow) 50%, transparent); }
 .acc-stub { flex: none; width: 112px; box-sizing: border-box; margin: 0; padding: 20px 14px 20px 18px; border-right: 2px dashed var(--line); border-radius: 8px 0 0 8px; font-size: 13px; line-height: 1.4; color: var(--muted); display: flex; flex-direction: column; gap: 6px; }
 .acc-item[data-current] .acc-stub { background: var(--accent); color: var(--on-accent); border-right-color: var(--on-accent); font-weight: 500; }
-.acc-now { font-size: 11px; font-weight: 400; text-transform: uppercase; letter-spacing: .06em; }
+.acc-now { font-size: 12px; font-weight: 400; }
 /* Ticket notches where the perforation meets the edges */
 .acc-stub::before, .acc-stub::after { content: ''; position: absolute; left: 105px; width: 14px; height: 14px; border-radius: 50%; background: var(--bg-2); }
 .acc-stub::before { top: -7px; } .acc-stub::after { bottom: -7px; }
@@ -45,17 +45,14 @@
   .acc-stub::before, .acc-stub::after { left: 77px; }
   .acc-what { font-size: 19px; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .acc-item[data-current] .acc-dot { animation: none; }
-}
 
 /* Summary panel: a paper note beside the list that stays in view while the list scrolls.
    Below 1100px it sits above the list instead. Text lives in src/data/accomplishments-summary.json. */
 .acc-layout { display: grid; grid-template-columns: minmax(0, 920px) minmax(260px, 340px); gap: 28px 44px; align-items: start; }
 .acc-layout > .acc-list { grid-column: 1; grid-row: 1; }
 .acc-summary-tape { top: -12px; left: 50%; width: 88px; transform: translateX(-50%) rotate(-3deg); }
-.acc-summary { grid-column: 2; grid-row: 1; position: sticky; top: 24px; margin: 0; padding: 26px 24px 20px; background: var(--paper); color: var(--ink); box-shadow: 0 14px 30px color-mix(in srgb, var(--shadow) 50%, transparent); transform: rotate(1.2deg); }
-.acc-summary-head { margin: 0 0 12px; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-surface); }
+.acc-summary { grid-column: 2; grid-row: 1; position: sticky; top: 24px; margin: 0; padding: 28px 24px 20px; background: var(--paper); color: var(--ink); box-shadow: 0 14px 30px color-mix(in srgb, var(--shadow) 50%, transparent); transform: rotate(1.2deg); }
+.acc-summary-head { margin: 0 0 12px; font-size: 13px; color: var(--ink-surface); }
 .acc-summary-p { margin: 0 0 12px; font-size: 16px; line-height: 1.55; }
 .acc-summary-sign { margin: 4px 0 0; font-size: 15px; color: var(--ink-surface);  }
 @media (max-width: 1100px) {

@@ -11,7 +11,7 @@
 /* Date stamp: a little paper stub, month above, big day below. */
 .blog-stamp { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 76px; height: 82px; box-sizing: border-box; background: var(--paper); color: var(--ink); border-radius: 4px; outline: 1px dashed var(--ink-surface); outline-offset: -6px; box-shadow: 0 10px 20px color-mix(in srgb, var(--shadow) 45%, transparent); transform: rotate(-3deg); }
 .blog-row:nth-child(even) .blog-stamp { transform: rotate(2deg); }
-.blog-month { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-surface); }
+.blog-month { font-size: 13px; color: var(--ink-surface); }
 .blog-day { font-size: 34px; font-weight: 500; line-height: 1; }
 
 .blog-main { min-width: 0; }
