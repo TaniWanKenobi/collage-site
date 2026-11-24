@@ -36,8 +36,8 @@ html:not([data-ab-hover="b"]) .ab-hl { display: none; }
 
 /* ---------- The floating A/B pill (bottom-left: clear of the right-hand HUD and the top-left "Tanishq" pill) ---------- */
 .ab-tool { position: fixed; left: 10px; bottom: 8px; z-index: 2000; font-family: var(--font-mono); font-size: 12px; line-height: 1.3; color: var(--text); }
-.ab-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 10px; border: 1px dashed var(--accent); border-radius: 999px; background-color: var(--bg-2); color: var(--accent-ink); font: inherit; font-weight: 500; cursor: pointer; box-shadow: 0 14px 30px color-mix(in srgb, var(--shadow) 50%, transparent); }
-.ab-toggle:hover, .ab-toggle[aria-expanded="true"] { background-color: var(--line); }
+.ab-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 0 8px; border: 0; border-radius: 6px; background-color: transparent; color: var(--muted); font: inherit; font-weight: 400; cursor: pointer; transition: color .15s ease, background-color .15s ease; }
+.ab-toggle:hover, .ab-toggle[aria-expanded="true"] { background-color: var(--line); color: var(--text); }
 .ab-toggle:focus-visible, .ab-panel button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ab-panel { position: absolute; left: 0; bottom: calc(100% + 8px); width: max-content; max-width: min(320px, calc(100vw - 28px)); box-sizing: border-box; padding: 12px 14px 14px; border: 1px solid var(--line); border-radius: 14px; background-color: var(--bg-2); box-shadow: 0 14px 30px color-mix(in srgb, var(--shadow) 50%, transparent); }
 .ab-panel[hidden] { display: none; }
