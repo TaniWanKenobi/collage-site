@@ -1,5 +1,5 @@
 [
-  { "id": "now", "order": 1, "kind": "timeline", "current": true, "when": "Now", "what": "Building Holos, a personal health app", "detail": "Next.js, tRPC and Postgres, with wearable sync." },
+  { "id": "now", "order": 1, "kind": "timeline", "current": true, "when": "Now", "what": "Building Breadboard, a Hack Club hardware program", "detail": "Next.js and Postgres, with an in-browser circuit editor." },
   { "id": "award-1", "order": 2, "kind": "award", "when": "Oct 2026", "what": "Regional essay contest, 1st place", "detail": "An essay on why small tools beat big apps.", "post": "essay-placeholder", "placeholder": true },
   { "id": "11th-grade", "order": 3, "kind": "timeline", "when": "2026", "what": "Started 11th grade at Bayonne High School" },
   { "id": "event-1", "order": 4, "kind": "event", "when": "Aug 2026", "what": "Weekend hackathon, team of three", "detail": "Built a study-timer bot in 24 hours and demoed it live.", "placeholder": true },

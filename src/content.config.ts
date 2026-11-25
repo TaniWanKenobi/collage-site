@@ -12,7 +12,7 @@ const projects = defineCollection({
     // Which home-tagline verbs this project answers ("Tanishq ships things."): see src/data/kinds.json.
     kinds: z.array(z.enum(['ships', 'prints', 'solders', 'automates'])).default([]),
     order: z.number(),
-    image: z.string().optional(), // path under public/, e.g. "projects/holos.png"
+    image: z.string().optional(), // path under public/, e.g. "projects/breadboard.png"
     model: z.string().optional(), // GLB under public/models/, e.g. "models/inkbadge.glb"
     placeholder: z.boolean().optional(), // sample content; scripts/check-placeholders.mjs tracks it
   }),

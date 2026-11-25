@@ -16,7 +16,7 @@ Photos come from Lorem Picsum (Unsplash License, free to use).
 | photos/ferry-sky.jpg | https://picsum.photos/id/53/1200/1200.jpg | J Duclos | https://unsplash.com/photos/6qORI5j_6n8 |
 | photos/creek-day.jpg | https://picsum.photos/id/28/1600/1067.jpg | Jerry Adney | https://unsplash.com/photos/_WiFMBRT7Aw |
 
-## projects/ (stand-in project screenshots, collage Holos card)
+## projects/ (stand-in project screenshots, collage Projects card)
 
 | File | Source URL | Author | Original |
 | --- | --- | --- | --- |
