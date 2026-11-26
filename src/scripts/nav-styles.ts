@@ -237,6 +237,9 @@ function dockLine(ul: HTMLElement, lis: HTMLElement[], dots: HTMLElement[]) {
   ul.prepend(line);
   own(() => { line.remove(); lis.forEach((li) => li.removeAttribute('data-past')); });
   const fill = line.firstElementChild as HTMLElement;
+  // The fill's scaleY changes on every camera frame: as its own compositor layer that is a re-composite, not a
+  // repaint and re-raster of the whole nav on every scroll frame.
+  fill.style.willChange = 'transform';
   const centres = centresOf(lis);
   const top = -LINE_EXT, len = ul.offsetHeight + 2 * LINE_EXT;
   let p = 0, flying = false, dy: number[] = lis.map(() => 0), shown = -1;
@@ -311,6 +314,7 @@ function thread(hud: HTMLElement, ul: HTMLElement, lis: HTMLElement[], dots: HTM
   ul.prepend(line);
   own(() => { line.remove(); lis.forEach((li) => li.removeAttribute('data-past')); });
   const fill = line.firstElementChild as HTMLElement;
+  fill.style.willChange = 'transform'; // its own layer: a scroll frame re-composites it instead of repainting the nav
   let shown = -1, flying = false;
   const past = lis.map(() => false);
   const show = (f: number) => {

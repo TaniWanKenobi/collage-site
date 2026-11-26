@@ -19,6 +19,18 @@ export function mountPlaces() {
     const mo = page ? new MutationObserver(go) : null;
     if (page && mo) mo.observe(page, { attributes: true, attributeFilter: ['aria-hidden'] });
   });
+  prefetchLeaflet();
+}
+
+// Fetch, parse and run Leaflet while the page is idle, well before the Places page opens: imported only when the map
+// first shows, its download and evaluation landed in the middle of a scroll (a 300-800 ms hitch at that section).
+let prefetched = false;
+function prefetchLeaflet() {
+  if (prefetched || !document.querySelector('[data-places-map]')) return;
+  prefetched = true;
+  const idle = (fn: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(fn, { timeout: 4000 }) : setTimeout(fn, 1500));
+  const go = () => idle(() => { import('leaflet').catch(() => { /* init() retries the import when the map shows */ }); });
+  if (document.readyState === 'complete') setTimeout(go, 1500); else addEventListener('load', () => setTimeout(go, 1500), { once: true });
 }
 
 async function init(el: HTMLElement) {
