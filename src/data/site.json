@@ -2,7 +2,7 @@
   "launch": false,
   "bioLong": [
     "I'm Tanishq, a junior at Bayonne High School in Bayonne, NJ. I build small apps, automation scripts, and the occasional piece of hardware.",
-    "Most recently I built Breadboard, a Hack Club program where you designed a circuit in the browser and got the kit mailed to you. Before that I mostly built tools for myself, like a screen-time tracker, a Slack reminder bot, and a script that summarizes the morning announcements. A lot of it started with Hack Club."
+    "Lately most of it is Hack Club work, like Breadboard, a program where you design a breadboard project and get the parts kit shipped to you. Before that I mostly built tools for myself, like a screen-time tracker, a Slack reminder bot, and a script that summarizes the morning announcements. A lot of it started with Hack Club."
   ],
   "spotify": "https://open.spotify.com/playlist/31aVRI8BFshgiTKiSqaA4p?si=6068ca137f9f4154",
   "_comment": "Set launch to true when the site is finished. From then on, `npm run build` (and the GitHub deploy) fails if any placeholder is left. Run `npm run check:placeholders` to see the list."

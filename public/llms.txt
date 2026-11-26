@@ -2,7 +2,7 @@
 
 > Personal site of Tanishq, a junior at Bayonne High School in Bayonne, NJ, and part of Hack Club. He builds small apps, automation scripts and the occasional piece of hardware. The site is a zoomable collage: each piece opens one section.
 
-Most recently he built Breadboard, a Hack Club program where you designed a circuit in the browser and got the kit mailed to you. Before that he mostly built tools for himself, and a lot of it started with Hack Club.
+Lately most of his work is for Hack Club, like Breadboard, a program where you design a breadboard project and get the parts kit shipped to you. Before that he mostly built tools for himself, and a lot of it started with Hack Club.
 
 ## Sections
 

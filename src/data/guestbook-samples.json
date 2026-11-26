@@ -8,14 +8,6 @@
     "date": "Oct 12, 2026"
   },
   {
-    "id": "sample-2",
-    "placeholder": true,
-    "name": "Jordan",
-    "message": "Breadboard was awesome! Just finished building my kit.",
-    "link": "https://example.com",
-    "date": "Oct 3, 2026"
-  },
-  {
     "id": "sample-3",
     "placeholder": true,
     "name": "a fellow builder",
