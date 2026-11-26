@@ -1,0 +1,46 @@
+---
+// Not-found page. Cloudflare Pages (and GitHub Pages) serve dist/404.html for any missing path.
+// A taped paper note in the collage style, with the cut-out photo and links back into the site.
+import Base from '../layouts/Base.astro';
+import { url } from '../lib/sections';
+const img = (f: string) => `${import.meta.env.BASE_URL.replace(/\/$/, '')}/${f}`;
+const LINKS = [
+  ['projects/', 'Projects'],
+  ['writing/', 'Blog'],
+  ['photos/', 'Photos'],
+  ['guestbook/', 'Guestbook'],
+];
+---
+<Base title="Page not found · Tanishq" description="This page isn't on the collage. Head back to the home page.">
+<main class="nf">
+  <div class="nf-note">
+    <span aria-hidden="true" class="tape t-purple" style="top: -14px; left: 50%; width: 120px; transform: translateX(-50%) rotate(-3deg)"></span>
+    <p class="mono nf-code">404 · torn out</p>
+    <h1 class="nf-title">This page isn't on the collage.</h1>
+    <p class="nf-body">The link might be old, or the piece got moved. Everything else is still pinned up.</p>
+    <a class="nf-home" href={url('')}>← back to the collage</a>
+    <ul class="mono nf-links" aria-label="Sections">
+      {LINKS.map(([href, label]) => <li><a href={url(href)}>{label}</a></li>)}
+    </ul>
+  </div>
+  <picture class="nf-me" aria-hidden="true">
+    <source srcset={img('tanishq-grape-cut-def.avif')} type="image/avif">
+    <source srcset={img('tanishq-grape-cut-def.webp')} type="image/webp">
+    <img src={img('tanishq-grape-cut-def.png')} alt="" width="288" height="530" decoding="async">
+  </picture>
+</main>
+</Base>
+
+<style>
+  .nf { min-height: 100vh; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: clamp(16px, 5vw, 56px); padding: clamp(40px, 8vw, 96px) 20px; background: var(--bg); color: var(--text); font-family: var(--font-display); overflow: hidden; }
+  .nf-note { position: relative; max-width: 460px; padding: 34px 30px 28px; background: var(--paper); color: var(--ink); box-shadow: 0 14px 30px color-mix(in srgb, var(--shadow) 55%, transparent); transform: rotate(-2deg); }
+  .nf-code { margin: 0 0 10px; font-size: 13px; letter-spacing: .04em; color: var(--ink-surface); }
+  .nf-title { margin: 0; font-weight: 800; font-size: clamp(32px, 6vw, 48px); line-height: .95; letter-spacing: -.03em; }
+  .nf-body { margin: 14px 0 22px; font-size: 16px; line-height: 1.5; }
+  .nf-home { display: inline-flex; align-items: center; min-height: 48px; padding: 0 22px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-weight: 600; text-decoration: none; }
+  .nf-home:hover { filter: brightness(1.06); }
+  .nf-links { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 20px 0 0; padding: 0; list-style: none; font-size: 13px; }
+  .nf-links a { display: inline-flex; min-height: 32px; align-items: center; color: var(--ink); text-underline-offset: 4px; }
+  .nf-me img { display: block; width: clamp(150px, 22vw, 240px); height: auto; transform: rotate(4deg); filter: drop-shadow(0 14px 24px color-mix(in srgb, var(--shadow) 55%, transparent)); }
+  @media (max-width: 560px) { .nf-me { display: none; } }
+</style>

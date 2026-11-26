@@ -43,6 +43,7 @@ const VIEW = { ice3dp: { elev: 22, azim: 35, fill: 1.06 }, tamagotchi: { elev: 3
         <h3 style="margin: 6px 0 0; font-weight: 800; font-size: 24px; line-height: 1.1">{p.data.title}</h3>
         <p style="margin: 0; font-size: 14px; color: var(--ink-surface)">{p.data.blurb}</p>
         <ul class="tags">{p.data.tags.map((t) => <li class="mono">{t}</li>)}</ul>
+        {p.data.repo && <a class="mono" href={p.data.repo} style="font-size: 13px; color: var(--ink-surface)">{p.data.repo.replace('https://', '')} →</a>}
       </article>
     ))}
   </div>
