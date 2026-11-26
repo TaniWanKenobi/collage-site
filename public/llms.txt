@@ -1,0 +1,30 @@
+# Tanishq
+
+> Personal site of Tanishq, a junior at Bayonne High School in Bayonne, NJ, and part of Hack Club. He builds small apps, automation scripts and the occasional piece of hardware. The site is a zoomable collage: each piece opens one section.
+
+Most recently he built Breadboard, a Hack Club program where you designed a circuit in the browser and got the kit mailed to you. Before that he mostly built tools for himself, and a lot of it started with Hack Club.
+
+## Sections
+
+- [Home](https://tanishq.quest/): the collage
+- [Projects](https://tanishq.quest/projects/): things he has built, with repo links
+- [Timeline](https://tanishq.quest/timeline/): accomplishments by year
+- [Photos](https://tanishq.quest/photos/)
+- [Writing](https://tanishq.quest/writing/): blog posts
+- [Map](https://tanishq.quest/map/): places he has been
+- [Guestbook](https://tanishq.quest/guestbook/)
+- [Contact](https://tanishq.quest/contact/): how to reach him
+
+## Projects
+
+- [Breadboard](https://github.com/TaniWanKenobi/Breadboard): a Hack Club YSWS program: design a breadboard project, submit it, and get a free component kit. SvelteKit, TypeScript, Supabase.
+- AppTracker 1.0: a Windows 11 screen-time tracker with a tray icon, an always-on-top overlay, idle pausing, daily limits and a local SQLite dashboard. Python.
+- [YSWS Events API](https://github.com/TaniWanKenobi/ysws-events-api): a REST API for Hack Club's YSWS events and hackathons, backed by Airtable. Node.js, Express.
+- [Professor](https://github.com/TaniWanKenobi/professor-bot): a Slack bot that runs Hack Club mentorship logistics: signups, balanced groups, mentor assignment and private group channels. Python.
+- Inkbadge: uploader for an e-ink conference badge, ported to Windows. Python, Arduino.
+- Announcements digest: transcribes and summarizes the daily school announcements. Python.
+- Slack notifier: a Slack bot that sends notes and scheduled reminders. Python.
+
+## Optional
+
+- [GitHub](https://github.com/TaniWanKenobi)
