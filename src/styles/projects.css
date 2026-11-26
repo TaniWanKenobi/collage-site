@@ -1,0 +1,80 @@
+/* Projects (section id "projects", components/sections/Projects.astro): one set of cards, two views picked with the
+   Cards / List toggle and remembered in localStorage ("proj-view"). An inline script in Projects.astro sets
+   html[data-proj-view="list"] before the cards are parsed, so a saved list view never flashes as cards first.
+   - Cards (default): an even grid of flat cards. A hairline border, no shadow, tape or tilt; the repo link is the only accent.
+   - List: the kind filter becomes a sticky index on the left; the projects are a hairline list on the right, with the
+     stack as a small mono line over each name and the thumbnail at the end of the row.
+   Ported from the design-a experiments ("cards" and "sidebar"). Phone layout is below 760px (components/PhoneCollage.astro). */
+
+/* ---- shared: the filter chips and the view toggle on one bar ---- */
+.proj-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; }
+.proj-views { display: inline-flex; flex: none; border: 1px solid var(--line); border-radius: 999px; }
+.proj-view { min-height: 42px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 13px; cursor: pointer; transition: color .15s ease, background-color .15s ease; }
+.proj-view:hover { color: var(--text); }
+.proj-view[aria-pressed="true"] { background: color-mix(in srgb, var(--text) 12%, transparent); color: var(--text); }
+.proj-note { margin: 0; font-size: 13px; color: var(--muted); }
+
+.proj .proj-card { display: flex; flex-direction: column; gap: 8px; background: transparent; color: var(--text); box-shadow: none; }
+.proj .proj-card > h3 { margin: 0; font-weight: 600; font-size: 20px; line-height: 1.1; }
+.proj .proj-card > p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--muted); }
+.proj .proj-card > a { font-size: 12px; color: var(--accent-ink); overflow-wrap: anywhere; }
+.proj .proj-card > .proj-shot { object-fit: cover; }
+
+/* ---- cards ---- */
+html:not([data-proj-view="list"]) .proj { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 24px; max-width: 1180px; }
+html:not([data-proj-view="list"]) .proj > :not(.proj-grid) { grid-column: 1 / -1; }
+html:not([data-proj-view="list"]) .proj-note { margin-bottom: -8px; }
+html:not([data-proj-view="list"]) .proj-grid { display: contents; }
+html:not([data-proj-view="list"]) .proj .proj-card { padding: 0 0 20px; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; transition: border-color .15s ease; }
+html:not([data-proj-view="list"]) .proj .proj-card:is(:hover, :focus-within) { border-color: var(--deco); }
+html:not([data-proj-view="list"]) .proj .proj-card > :is(.m3d, .proj-shot) { width: 100%; height: auto; aspect-ratio: 16 / 10; margin-bottom: 8px; border-radius: 0; border-bottom: 1px solid var(--line); }
+html:not([data-proj-view="list"]) .proj .proj-card > :not(.m3d, .proj-shot) { margin-inline: 20px; }
+html:not([data-proj-view="list"]) .proj .proj-card .tags li { border-color: var(--line); border-radius: 4px; color: var(--muted); }
+html:not([data-proj-view="list"]) .proj .proj-card > a { margin-top: auto; padding-top: 4px; }
+
+/* ---- list ---- */
+html[data-proj-view="list"] .proj { display: flex; flex-direction: column; gap: 28px; }
+html[data-proj-view="list"] .proj-grid { display: flex; flex-direction: column; }
+html[data-proj-view="list"] .proj-grid + .proj-grid { margin-top: -28px; }
+html[data-proj-view="list"] .proj-grid:last-child { border-bottom: 1px solid var(--line); }
+html[data-proj-view="list"] .proj .proj-card { display: grid; grid-template-columns: minmax(0, 1fr) 176px; column-gap: 32px; row-gap: 4px; align-content: start; padding: 20px 0; border-top: 1px solid var(--line); }
+html[data-proj-view="list"] .proj .proj-card[hidden] { display: none; }
+html[data-proj-view="list"] .proj .proj-card > * { grid-column: 1; }
+html[data-proj-view="list"] .proj .proj-card > :is(.m3d, .proj-shot) { grid-column: 2; grid-row: 1 / span 4; width: 176px; height: 110px; aspect-ratio: auto; border-radius: 4px; }
+html[data-proj-view="list"] .proj .proj-card > .tags { grid-row: 1; margin: 0; gap: 0; }
+html[data-proj-view="list"] .proj .proj-card .tags li { padding: 0; border: 0; color: var(--muted); font-size: 12px; }
+html[data-proj-view="list"] .proj .proj-card .tags li + li::before { content: "·" / ""; margin: 0 8px; }
+html[data-proj-view="list"] .proj .proj-card > p { max-width: 64ch; }
+html[data-proj-view="list"] .proj .proj-card > a { justify-self: start; }
+@media (min-width: 760px) {
+  /* The bar opens up: its chips become the index column, the toggle sits at the top right of the list. */
+  html[data-proj-view="list"] .proj { display: grid; grid-template-columns: 168px minmax(0, 880px); grid-template-rows: auto auto 1fr; column-gap: 48px; row-gap: 0; align-items: start; }
+  html[data-proj-view="list"] .proj-bar { display: contents; }
+  html[data-proj-view="list"] .proj > :not(.proj-bar) { grid-column: 2; }
+  html[data-proj-view="list"] .proj-views { grid-column: 2; grid-row: 1; justify-self: end; margin-bottom: 12px; }
+  html[data-proj-view="list"] .proj-note { grid-column: 2; grid-row: 1; align-self: center; margin-bottom: 12px; }
+  html[data-proj-view="list"] .proj-grid--models { grid-row: 2; }
+  html[data-proj-view="list"] .proj-grid--sites { grid-row: 3; }
+  html[data-proj-view="list"] .proj-grid + .proj-grid { margin-top: 0; }
+  html[data-proj-view="list"] .proj .acc-filters { grid-column: 1; grid-row: 1 / span 3; position: sticky; top: 24px; flex-direction: column; flex-wrap: nowrap; gap: 0; border-top: 1px solid var(--line); }
+  html[data-proj-view="list"] .proj .acc-filter { justify-content: flex-start; text-align: left; padding: 0 12px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: var(--muted); }
+  html[data-proj-view="list"] .proj .acc-filter:hover { color: var(--text); }
+  html[data-proj-view="list"] .proj .acc-filter[aria-pressed="true"] { background: none; color: var(--text); font-weight: 600; box-shadow: inset 2px 0 0 var(--accent); }
+}
+@media (max-width: 759px) {
+  html[data-proj-view="list"] .proj .proj-card { grid-template-columns: minmax(0, 1fr) 128px; column-gap: 16px; }
+  html[data-proj-view="list"] .proj .proj-card > :is(.m3d, .proj-shot) { width: 128px; height: 80px; grid-row: 1 / span 3; }
+  html[data-proj-view="list"] .proj .proj-card > :is(p, a) { grid-column: 1 / -1; }
+}
+
+/* ---- phones: "Spin in 3D" (Model3D.astro, kind "flow") on a small thumbnail ----
+   The centred pill covered most of a 128x80 list thumbnail. Here it becomes a small "3D" badge in the thumbnail's
+   corner: the button keeps its 44px hit area and its accessible name ("Spin in 3D", font-size 0 hides the text). */
+html[data-proj-view="list"] .proj .proj-card .m3d-load { left: auto; right: 0; bottom: 0; translate: none; display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0; background: transparent; font-size: 0; }
+html[data-proj-view="list"] .proj .proj-card .m3d-load::before { content: "3D" / ""; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 11px; line-height: 1; }
+html[data-proj-view="list"] .proj .proj-card .m3d-load[hidden],
+html[data-proj-view="list"] .proj .proj-card .m3d:is(.is-live, .is-loading) .m3d-load { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .proj-view, html:not([data-proj-view="list"]) .proj .proj-card { transition: none; }
+}
