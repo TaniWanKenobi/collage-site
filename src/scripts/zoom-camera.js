@@ -341,6 +341,17 @@ export function initZoomCamera() {
     kick();
   }
   window.addEventListener('scroll', function () { pos = window.pageYOffset; if (fl) cancelFlight(); kick(); }, { passive: true });
+  // A landed page scrolling on its own: its content takes no pointer until 150 ms after the last scroll event
+  // (global.css .zm-scrolling), so the hover under the cursor doesn't restyle and repaint the page every frame.
+  ORDER.forEach(function (k) {
+    var pg = pages[k], t = 0;
+    if (!pg) return;
+    pg.addEventListener('scroll', function () {
+      if (!pg.classList.contains('zm-scrolling')) pg.classList.add('zm-scrolling');
+      clearTimeout(t);
+      t = setTimeout(function () { pg.classList.remove('zm-scrolling'); }, 150);
+    }, { passive: true });
+  });
   window.addEventListener('wheel', function () { autoStop(); cancelFlight(); }, { passive: true });
   window.addEventListener('touchstart', function () { autoStop(); cancelFlight(); }, { passive: true });
   window.addEventListener('keydown', function (e) {

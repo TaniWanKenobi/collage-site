@@ -126,6 +126,11 @@ a.zp { display: block; color: inherit; text-decoration: none; }
 /* Section page inside a card: laid out at the real viewport size by the camera (zoom-camera.js geom), scrolls once landed. */
 .zpage { position: absolute; left: 0; top: 0; width: 1440px; height: 900px; overflow: hidden; transform-origin: 0 0; background-color: var(--bg-2); opacity: 0; pointer-events: none; }
 .zpage.is-held { overflow-y: auto; overscroll-behavior-y: auto; }
+/* While a landed page scrolls (zoom-camera.js adds .zm-scrolling, dropped 150 ms after its last scroll event), its
+   content takes no pointer. Otherwise the hover target under a still cursor changes every frame as the content slides
+   past it: a style recalc, a layout and a repaint per frame (Accomplishments wheel test: layout 130-150 -> 11-29 ms,
+   raster tiles ~1420 -> ~790). The page itself still takes the wheel; hovers come back as soon as the scroll stops. */
+.zpage.zm-scrolling * { pointer-events: none !important; }
 .zpage .zs { padding-right: max(clamp(24px, 4.4vw, 64px), 64px); } /* clear the HUD */
 /* Hover lift on the clickable pieces ([data-jump] fly to a section): up a little and an extra 2deg of tilt, as the
    separate translate / rotate properties so each piece's own inline transform (its rotation) stays. Only near the

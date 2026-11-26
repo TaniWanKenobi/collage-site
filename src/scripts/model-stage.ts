@@ -90,6 +90,10 @@ let bufH = 1, raf = 0, camAt = 0, restTimer = 0, spunAt = 0;
 let io: IntersectionObserver;
 const now = () => performance.now();
 const camMoving = () => now() - camAt < REST_MS;
+// Last scroll of a section page's own scroller. While it scrolls, its models keep their last frame (every draw was a
+// WebGL render plus a canvas copy per model per frame. Projects page wheel test, 22 s: script 1.2-1.9 s -> 0.35-0.6 s,
+// GPU busy 3.7-5.4 s -> 0.5-0.7 s). They spin again REST_MS after the page stops.
+let pageAt = -1e9;
 // Every camera frame: note the time, and schedule one tick just after the camera comes to rest.
 // The camera marks the frame where it stops for good (still: the end of a flight, or the scroll smoothing's final
 // snap). Then the sharp redraw runs at once instead of REST_MS later. Nothing heavy is drawn while the camera still
@@ -148,7 +152,12 @@ function init(): boolean {
   onTheme((c) => { useTheme(c); slots.forEach((s) => { s.repaint = true; }); kick(); });
   window.addEventListener('resize', () => { slots.forEach((s) => { if (s.kind === 'world') s.wr = worldRect(s.el); }); kick(); });
   document.addEventListener('visibilitychange', kick);
-  const wake = () => { lastInput = performance.now(); kick(); };
+  // A section page scrolling on its own (the camera holds still): its models pause like they do for camera motion.
+  const wake = (e: Event) => {
+    lastInput = performance.now();
+    if (e.type === 'scroll' && (e.target as Element | null)?.classList?.contains('zpage')) pageAt = lastInput;
+    kick();
+  };
   for (const ev of ['pointermove', 'pointerdown', 'wheel', 'scroll', 'keydown', 'touchstart']) window.addEventListener(ev, wake, { passive: true, capture: true });
   return true;
 }
@@ -328,7 +337,7 @@ function tick() {
   // The camera re-anchors edge pieces when the screen size changes: re-measure world slots then.
   const c = cam(), key = c ? `${c.vw}x${c.h}` : '';
   if (key !== sizeKey) { sizeKey = key; slots.forEach((s) => { if (s.kind === 'world') s.wr = worldRect(s.el); }); }
-  const t = now(), moving = camMoving();
+  const t = now(), moving = camMoving(), pageMoving = t - pageAt < REST_MS;
   // Idle spin: every visible slot redraws together, every frame unless a draw is very expensive
   // (each slot keeps a running average of what its draw costs, which is far higher on a slow CPU).
   const spinCost = slots.reduce((n, s) => n + (s.active ? s.cost : 0), 0);
@@ -350,7 +359,7 @@ function tick() {
     // On a weak integrated GPU the spin was what made scrolling stutter. Exceptions: a drag, and the model the
     // zoom is heading into when it morphs to face the camera (data-morph), which must turn with the zoom.
     const morph = morphing(s);
-    if (moving && s.drawn && !s.dragging && !morph) continue;
+    if ((moving || (s.kind !== 'world' && pageMoving)) && s.drawn && !s.dragging && !morph) continue;
     // The morphing model, while the camera moves, draws only in the camera's frame (onCam), and always does there.
     if (morph && moving && !syncing && s.drawn && !s.dragging) continue;
     const forced = morph && syncing;
