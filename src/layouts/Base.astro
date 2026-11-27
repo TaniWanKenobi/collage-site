@@ -87,6 +87,24 @@ const ogImage = new URL(`${base}og.jpg`, Astro.site);
     // Desktop/tablet only (phones show posters), and not with reduced motion (no live models then).
     <link rel="preload" href={`${base}${m}`} as="fetch" crossorigin="anonymous" media="(min-width: 760px) and (prefers-reduced-motion: no-preference)">
   ))}
+  <!-- Lite mode (html[data-lite]) for devices that can't keep up: posters instead of live 3D (models-boot.js) and the
+       flat background (shader-bg.ts). ?lite=1 forces it, ?lite=0 turns it off; otherwise it is on for few cores, little
+       memory or Data Saver, or once this tab's zoom has measured too many late frames (zoom-camera.js sets
+       sessionStorage "lite", and switches the background off on the spot). -->
+  <script is:inline>(function () {
+    var d = document.documentElement, m = /[?&]lite=(\w+)/.exec(location.search), v = m ? m[1] : 'auto', on = false, why = '';
+    if (v === '1' || v === 'on') { on = true; why = 'forced'; }
+    else if (v !== '0' && v !== 'off') {
+      v = 'auto';
+      var n = navigator, c = n.connection;
+      try { if (sessionStorage.getItem('lite') === '1') { on = true; why = 'slow-frames'; } } catch (e) {}
+      if (n.hardwareConcurrency && n.hardwareConcurrency <= 4) { on = true; why = why || 'cores'; }
+      if (n.deviceMemory && n.deviceMemory <= 4) { on = true; why = why || 'memory'; }
+      if (c && c.saveData) { on = true; why = why || 'save-data'; }
+    }
+    d.setAttribute('data-lite-mode', v);
+    if (on) d.setAttribute('data-lite', why);
+  })();</script>
   <!-- ?ph in the URL outlines every placeholder (data-ph); see scripts/check-placeholders.mjs -->
   <script is:inline>if (/[?&]ph(=|&|$)/.test(location.search)) document.documentElement.setAttribute('data-show-ph', '');</script>
   <style is:global>html[data-show-ph] [data-ph] { outline: 2px dashed #ff5fa2 !important; outline-offset: 2px; }</style>

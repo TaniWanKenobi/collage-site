@@ -3,7 +3,8 @@
 //    posters show until the first real frame, which replaces them in place);
 //  - phones: the cards in the stacked sections get a "Spin in 3D" button (one tap loads that model);
 //  - reduced motion: posters only, nothing loads.
-const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Lite mode (Base.astro, html[data-lite]) gets the same as reduced motion: posters only, the 3D runtime never loads.
+const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.hasAttribute('data-lite');
 const all = Array.from(document.querySelectorAll('[data-m3d]'));
 // Model3D appears in both the desktop and phone trees; only the visible one counts.
 const shown = (el) => el.offsetParent !== null || getComputedStyle(el).position === 'fixed';

@@ -4,6 +4,7 @@
 import { STACKED_MQ } from './slot-view.js';
 import { initTx } from './zoom-tx.js';
 import { initHoverPreview } from './hover-preview.js';
+import { warmTransitions, warmPage } from './gpu-warm.js';
 
 export function initZoomCamera() {
   'use strict';
@@ -35,7 +36,7 @@ export function initZoomCamera() {
   });
 
   var cur0 = false; // the first camera placement is not motion
-  var vw = 1440, stageH = 900, cur = null, hudI = -1, raf = 0, fl = null, bl = null;
+  var vw = 1440, stageH = 900, cur = null, hudI = -1, raf = 0, fl = null, bl = null, warmUndo = null;
   // Smoothed scroll: the camera follows sp, which eases toward the real scroll position once per animation
   // frame (exponential lerp, frame-rate independent), so wheel notches glide instead of jumping. trackTop is
   // cached in measure() so a frame reads only pageYOffset, never layout.
@@ -245,9 +246,32 @@ export function initZoomCamera() {
 
   // One frame loop for all three modes: flight (click), blend (flight cancelled by scrolling), scroll.
   function kick() { if (!raf) raf = requestAnimationFrame(tick); }
+  // Lite mode, measured (Base.astro has the rest): only while the camera moves, the gaps between its frames. A window
+  // of LITE_N gaps with more than LITE_SHARE of them late (> LITE_LATE ms, i.e. under ~30 fps) switches lite on for this
+  // tab: the shader background goes flat now ("lite:on"), and later page loads also get posters instead of live 3D.
+  // A fast laptop's worst scroll test had ~17% late frames, so only a device that really can't keep up trips it.
+  var LITE_N = 120, LITE_LATE = 34, LITE_SHARE = 0.25, lw = { prev: 0, n: 0, late: 0 };
+  var liteAuto = document.documentElement.getAttribute('data-lite-mode') === 'auto' && !document.documentElement.hasAttribute('data-lite');
+  function watchFrames(ts) {
+    if (!liteAuto) return;
+    var gap = lw.prev ? ts - lw.prev : 0;
+    lw.prev = ts;
+    if (!gap || gap > 250) return; // the first frame of a motion, or a pause between motions
+    lw.n++; if (gap > LITE_LATE) lw.late++;
+    if (lw.n < LITE_N) return;
+    if (lw.late / lw.n > LITE_SHARE) {
+      liteAuto = false;
+      document.documentElement.setAttribute('data-lite', 'slow-frames');
+      try { sessionStorage.setItem('lite', '1'); } catch (err) {}
+      window.dispatchEvent(new CustomEvent('lite:on'));
+    }
+    lw.n = lw.late = 0;
+  }
   function tick(ts) {
     raf = 0;
+    if (warmUndo) warmUndo(); // a page being pre-painted (prewarm) goes back to hidden before the camera writes
     if (isPhone()) { lastT = 0; return; }
+    watchFrames(ts);
     var dt = lastT ? clamp((ts - lastT) / 1000, 0, 0.05) : 1 / 60;
     lastT = ts;
     if (fl) { flightFrame(); return; }
@@ -558,17 +582,37 @@ export function initZoomCamera() {
   // paint: nothing is drawn, and the zoom later only paints.
   (function prewarm() {
     var todo = ORDER.slice();
+    // Pre-painting loads each page's images early, so not with Data Saver on.
+    var paint = !(navigator.connection && navigator.connection.saveData) && !/[?&]warm=0/.test(location.search);
     var idle = window.requestIdleCallback || function (fn) { return setTimeout(fn, 200); };
+    var sheet = paint; // then the transitions' own kinds of draws (gpu-warm.js), once all pages are done
     function next() {
-      if (!todo.length || isPhone()) return;
+      if (isPhone()) return;
       if (fl || wc.on) { setTimeout(function () { idle(next, { timeout: 3000 }); }, 500); return; }
+      if (!todo.length) {
+        if (!sheet) return;
+        sheet = false;
+        var stop = warmTransitions(function () { warmUndo = null; });
+        warmUndo = function () { warmUndo = null; stop(); sheet = true; setTimeout(function () { idle(next, { timeout: 3000 }); }, 1000); };
+        return;
+      }
       var k = todo.shift(), pg = pages[k];
-      if (pg && pg.style.contentVisibility === 'hidden') {
+      if (!pg) { idle(next, { timeout: 3000 }); return; }
+      if (pg.style.contentVisibility === 'hidden') {
         pg.style.contentVisibility = 'visible';
         void pg.offsetHeight; // style + layout now, while idle
         pg.style.contentVisibility = 'hidden';
       }
-      idle(next, { timeout: 3000 });
+      if (!paint) { idle(next, { timeout: 3000 }); return; }
+      // Then a copy of it is drawn invisibly at full size (gpu-warm.js): the GPU compiles the drawing programs this
+      // page needs (its rounded cards, gradients, images, blend modes, filters) now, not in the middle of the first
+      // flight to it, where they cost 0.3-1.3 s of stalls (Projects, Places). Any camera frame aborts it (tick), and
+      // the page is tried again later.
+      var stop = warmPage(pg, function () {
+        warmUndo = null;
+        setTimeout(function () { idle(next, { timeout: 3000 }); }, 400); // let the compiles finish off-thread
+      });
+      warmUndo = function () { warmUndo = null; stop(); todo.unshift(k); setTimeout(function () { idle(next, { timeout: 3000 }); }, 1000); };
     }
     function start() { idle(next, { timeout: 3000 }); }
     if (document.readyState === 'complete') setTimeout(start, 1500); else window.addEventListener('load', function () { setTimeout(start, 1500); }, { once: true });

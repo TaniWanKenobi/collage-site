@@ -60,7 +60,7 @@ function div(cls, parent, before) {
 }
 
 // A static copy of something, made inert: no ids (no duplicates), no focus, canvases copied pixel for pixel.
-function inertClone(src) {
+export function inertClone(src) {
   var c = src.cloneNode(true);
   [c].concat(Array.prototype.slice.call(c.querySelectorAll('[id],[data-cover],[data-page],[data-places-map],[data-gb],[data-album]'))).forEach(function (n) {
     ['id', 'data-cover', 'data-page', 'data-places-map', 'data-gb', 'data-album'].forEach(function (a) { n.removeAttribute(a); });

@@ -108,6 +108,15 @@ function start() {
   const reducedMq = window.matchMedia('(prefers-reduced-motion: reduce)');
   let cam: Cam = window.__zoomCam || {};
   let drift = 0, lastEvt = 0, raf = 0, dirty = true, lost = false;
+  // Camera-motion mode (see the "zoomcam" listener). The shown values ease to the camera's after a held motion.
+  type Move = 'live' | 'half' | 'hold';
+  const MOVES: Move[] = ['live', 'half', 'hold'];
+  const q = /[?&]bgmove=(\w+)/.exec(location.search);
+  let move: Move = q && MOVES.includes(q[1] as Move) ? (q[1] as Move) : 'live';
+  (window as unknown as { __bgSetMove?: (m: Move) => void }).__bgSetMove = (m) => { if (MOVES.includes(m)) move = m; };
+  const shown: { t: number | null; z: number | null; px: number | null; py: number | null } = { t: null, z: null, px: null, py: null };
+  let shownAt = 0, halfN = 0, restT = 0;
+  const REST_MS = 200, SETTLE_S = 0.12;
   window.__bgFrames = 0;
 
   // Palette uniforms (the colour theme): set on the variant program before it draws (live) or bakes.
@@ -178,17 +187,30 @@ function start() {
     size();
     if (baked) bake();
     const reduced = reducedMq.matches;
-    const p = reduced ? 0 : cam.p || 0;
-    const z = reduced ? 0 : cam.zoom || 0;
-    // Light parallax: the pattern follows the camera centre a little (world is 1440x900).
-    const px = reduced ? 0 : ((cam.cx ?? 720) - 720) / 900 * 0.06;
-    const py = reduced ? 0 : -((cam.cy ?? 450) - 450) / 900 * 0.06;
+    // Where the camera says the background should be (shader time, zoom, parallax pan)...
+    const tgt = {
+      t: speed * ((reduced ? 0 : cam.p || 0) * 0.6 + drift * 0.25),
+      z: reduced ? 0 : cam.zoom || 0,
+      // Light parallax: the pattern follows the camera centre a little (world is 1440x900).
+      px: reduced ? 0 : ((cam.cx ?? 720) - 720) / 900 * 0.06,
+      py: reduced ? 0 : -((cam.cy ?? 450) - 450) / 900 * 0.06,
+    };
+    // ...and what is drawn: the same while live; after a held motion it eases there (SETTLE_S) instead of jumping.
+    let easing = false;
+    if (move === 'hold' && shown.t !== null) {
+      const gap = now - shownAt, dt = gap > 100 ? 1 / 60 : Math.max(gap, 1) / 1000, a = 1 - Math.exp(-dt / SETTLE_S);
+      (['t', 'z', 'px', 'py'] as const).forEach((k) => { shown[k] = (shown[k] as number) + (tgt[k] - (shown[k] as number)) * a; });
+      easing = Math.abs(shown.t! - tgt.t) + Math.abs(shown.z! - tgt.z) + Math.abs(shown.px! - tgt.px) + Math.abs(shown.py! - tgt.py) > 0.003;
+      if (!easing) Object.assign(shown, tgt);
+    } else Object.assign(shown, tgt);
+    shownAt = now;
+    const z = shown.z!, px = shown.px!, py = shown.py!;
     gl!.useProgram(showProg);
     gl!.viewport(0, 0, canvas.width, canvas.height);
     gl!.uniform2f(loc(showProg!, 'u_res'), canvas.width, canvas.height);
     gl!.uniform1f(loc(showProg!, 'u_z'), z);
     gl!.uniform2f(loc(showProg!, 'u_pan'), px, py);
-    if (!baked) { gl!.uniform1f(loc(showProg!, 'u_t'), speed * (p * 0.6 + drift * 0.25)); setPal(showProg!); }
+    if (!baked) { gl!.uniform1f(loc(showProg!, 'u_t'), shown.t!); setPal(showProg!); }
     if (pointer) {
       // The canvas is fixed and full-viewport, so client coords map straight to canvas px (y flipped).
       const sx = canvas.width / (window.innerWidth || 1), sy = canvas.height / (window.innerHeight || 1);
@@ -198,7 +220,7 @@ function start() {
     }
     gl!.drawArrays(gl!.TRIANGLES, 0, 3);
     window.__bgFrames!++;
-    if (more) request();
+    if (more || easing) request();
   }
   function request() { if (!raf) raf = requestAnimationFrame(draw); }
 
@@ -211,7 +233,15 @@ function start() {
     // Ambient drift only advances while the camera moves (gaps between events are capped at 50 ms).
     if (lastEvt) drift += Math.min(now - lastEvt, 50) / 1000;
     lastEvt = now;
-    if (!cam.open) request();
+    if (cam.open) return;
+    // ?bgmove= (or window.__bgSetMove): how the background follows a moving camera. A full-screen shader per camera
+    // frame was the one WebGL draw left in every scroll / flight frame (the 3D models and globe already hold theirs).
+    //  live: every camera frame. half: every other one. hold: none while the camera moves (the collage covers most of
+    //  it and is itself moving), then one short eased catch-up once it rests (still frame, or REST_MS with no frame).
+    if (move === 'live' || cam.still) { request(); return; }
+    if (move === 'half') { if (++halfN % 2 === 0) request(); }
+    clearTimeout(restT);
+    restT = window.setTimeout(request, REST_MS);
   });
   on(window, 'resize', () => { dirty = true; request(); });
   // Pointer variants: window-level, so it also reacts while the pointer is over the collage. Touch: no hover, the base look.
@@ -309,4 +339,8 @@ window.addEventListener('looks:change', (e) => {
   const d = (e as CustomEvent<{ key: string; value: string }>).detail;
   if (d?.key === 'bg') setBg(pickBg(d.value)).catch(() => {});
 });
-setBg(pickBg(new URLSearchParams(location.search).get('bg'))).catch(() => {});
+// Lite mode (Base.astro): the flat background unless ?bg= asks for one; "lite:on" (zoom-camera.js measured late
+// frames mid-visit) turns it off on the spot.
+const bgParam = new URLSearchParams(location.search).get('bg');
+setBg(bgParam === null && document.documentElement.hasAttribute('data-lite') ? '' : pickBg(bgParam)).catch(() => {});
+window.addEventListener('lite:on', () => { if (bgParam === null) setBg('').catch(() => {}); });
