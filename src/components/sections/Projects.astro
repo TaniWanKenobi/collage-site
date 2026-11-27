@@ -98,11 +98,38 @@ const VIEW = { ice3dp: { elev: 22, azim: 35, fill: 1.06 }, tamagotchi: { elev: 3
     });
     try { localStorage.setItem('proj-view', v); } catch { /* private mode or storage off: the view just isn't remembered */ }
   };
+  // The switch morphs instead of jumping (View Transitions API, styles in styles/projects.css): every shown card, its
+  // picture and its title get a name for the length of the transition, so each glides from its grid spot to its row.
+  // Names are only set on the instance that's on screen (the section can be in the DOM twice and names must be unique),
+  // and cleared afterwards. No API or reduced motion: the plain instant switch.
+  const switchView = (v: string) => {
+    if ((document.documentElement.dataset.projView ?? 'cards') === v) return;
+    if (!('startViewTransition' in document) || matchMedia('(prefers-reduced-motion: reduce)').matches) { setView(v); return; }
+    const named: HTMLElement[] = [];
+    const name = (el: Element | null, n: string, cls: string) => {
+      if (!(el instanceof HTMLElement)) return;
+      el.style.setProperty('view-transition-name', n);
+      el.style.setProperty('view-transition-class', cls);
+      named.push(el);
+    };
+    roots.filter((r) => r.getClientRects().length).forEach((root, ri) => {
+      name(root.querySelector('.acc-filters'), `pj${ri}-filters`, 'pj-bar');
+      name(root.querySelector('.proj-note'), `pj${ri}-note`, 'pj-bar');
+      name(root.querySelector('.proj-views'), `pj${ri}-views`, 'pj-ctl');
+      root.querySelectorAll<HTMLElement>('.proj-card:not([hidden])').forEach((c, i) => {
+        name(c, `pj${ri}-c${i}`, 'pj-card');
+        name(c.querySelector(':scope > :is(.m3d, .proj-shot)'), `pj${ri}-i${i}`, 'pj-img');
+        name(c.querySelector(':scope > h3'), `pj${ri}-t${i}`, 'pj-title');
+      });
+    });
+    const t = (document as Document & { startViewTransition: (cb: () => void) => { finished: Promise<void> } }).startViewTransition(() => setView(v));
+    t.finished.finally(() => named.forEach((el) => { el.style.removeProperty('view-transition-name'); el.style.removeProperty('view-transition-class'); }));
+  };
   roots.forEach((root) => {
     root.dataset.projReady = '1';
     root.querySelectorAll<HTMLButtonElement>('[data-kind-filter]').forEach((b) => b.addEventListener('click', () => setKind(root, b.dataset.kindFilter!)));
     const views = [...root.querySelectorAll<HTMLButtonElement>('[data-view]')];
-    views.forEach((b) => b.addEventListener('click', () => setView(b.dataset.view!)));
+    views.forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view!)));
     // Radio-group keys: arrows (and Home/End) move and choose; Tab enters on the chosen one (roving tabindex).
     views[0]?.parentElement?.addEventListener('keydown', (e) => {
       const i = views.indexOf(document.activeElement as HTMLButtonElement);
@@ -113,7 +140,7 @@ const VIEW = { ice3dp: { elev: 22, azim: 35, fill: 1.06 }, tamagotchi: { elev: 3
       if (n < 0) return;
       e.preventDefault();
       views[n].focus();
-      setView(views[n].dataset.view!);
+      switchView(views[n].dataset.view!);
     });
   });
   const fromUrl = new URLSearchParams(location.search).get('kind');
