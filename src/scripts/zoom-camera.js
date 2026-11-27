@@ -40,7 +40,8 @@ export function initZoomCamera() {
   // Smoothed scroll: the camera follows sp, which eases toward the real scroll position once per animation
   // frame (exponential lerp, frame-rate independent), so wheel notches glide instead of jumping. trackTop is
   // cached in measure() so a frame reads only pageYOffset, never layout.
-  var sp = null, lastT = 0, trackTop = 0, SMOOTH_TAU = 0.11;
+  var sp = null, spV = 0, lastT = 0, trackTop = 0, SMOOTH_TAU = 0.11;
+  var SPRING = !/[?&]spring=0/.test(location.search);
   // ?smooth=<seconds> tunes the catch-up time for A/B (0 = old direct follow; 0.11 = default, picked by feel).
   // The Looks picker sets it live (window.__zoomSetSmooth / "looks:change"); '' or null = the default.
   function setSmooth(v) { SMOOTH_TAU = v === '' || v == null ? 0.11 : Math.min(0.5, parseFloat(v) || 0); }
@@ -149,15 +150,26 @@ export function initZoomCamera() {
   // per scroll at a drift of 1.45), so the drift is wide: text goes a little soft mid-motion and is sharp at rest.
   // A flight keeps one layer from take-off to landing (it is short, and lands sharp).
   // A one-off jump (a deep link, the scroll position snapping after a flight) is not motion: it repaints once.
-  var RASTER_DRIFT = 3.5, RASTER_OUT = 1.45, REST_MS = 180, wc = { on: false, s: 1, timer: 0, at: -1e9 };
+  // Motion is "a camera frame drawn by tick" (inTick), not "two frames within 100 ms": with the old wall-clock test,
+  // once a weak GPU fell behind (frames > 100 ms apart) the world was never layered again, so every frame repainted
+  // the whole collage and stayed slow. Likewise the rest timer only settles once the camera has really stopped (no
+  // frame pending): a wall-clock 180 ms used to fire inside one stalled frame, mid-scroll, dropping all the layers.
+  // Each drop + re-make re-rasters every piece (the children are layers too, global.css), two frames in a row.
+  // ?rr=0: the old rules, for A/B; ?rr=2: also no drift re-make during a scroll (one layer per motion, like a flight).
+  var RR = (/[?&]rr=(\d)/.exec(location.search) || [0, '1'])[1];
+  var RASTER_DRIFT = 3.5, RASTER_OUT = 1.45, REST_MS = 180, wc = { on: false, s: 1, timer: 0, at: -1e9 }, inTick = false;
   function settleWorld() { wc.on = false; world.style.willChange = ''; }
+  function restCheck() {
+    if (RR !== '0' && (raf || fl || bl)) { wc.timer = setTimeout(restCheck, REST_MS); return; }
+    settleWorld();
+  }
   function worldMoved(s) {
-    var t = now(), moving = t - wc.at < 100;
+    var t = now(), moving = RR === '0' ? t - wc.at < 100 : inTick;
     wc.at = t;
     if (!wc.on) { if (moving) { wc.on = true; wc.s = s; world.style.willChange = 'transform'; } }
-    else if (s > wc.s * RASTER_DRIFT || s < wc.s / RASTER_OUT) settleWorld();
+    else if (RR !== '2' && (s > wc.s * RASTER_DRIFT || s < wc.s / RASTER_OUT)) settleWorld();
     clearTimeout(wc.timer);
-    wc.timer = setTimeout(settleWorld, REST_MS);
+    wc.timer = setTimeout(restCheck, REST_MS);
   }
 
   function applyCam(c) {
@@ -267,7 +279,14 @@ export function initZoomCamera() {
     }
     lw.n = lw.late = 0;
   }
-  function tick(ts) {
+  // inTick: camera frames drawn here are motion (worldMoved layers the world for them); jumps and re-measures are not.
+  // Flights and blends are timed by the frame's own timestamp (rAF ts: when this frame is shown), not by when its
+  // callback happens to run (now()): the callback's start wanders by several ms from frame to frame, so the camera
+  // stepped unevenly even when every frame arrived on time. ?ft=0 = the old now() timing.
+  var FT = !/[?&]ft=0/.test(location.search), tickTs = 0;
+  function frameT() { return FT && tickTs ? tickTs : now(); }
+  function tick(ts) { inTick = true; tickTs = ts; try { tickBody(ts); } finally { inTick = false; tickTs = 0; } }
+  function tickBody(ts) {
     raf = 0;
     if (warmUndo) warmUndo(); // a page being pre-painted (prewarm) goes back to hidden before the camera writes
     if (isPhone()) { lastT = 0; return; }
@@ -277,15 +296,22 @@ export function initZoomCamera() {
     if (fl) { flightFrame(); return; }
     var target = scrollP();
     if (bl) {
-      var t = clamp((now() - bl.t0) / bl.dur, 0, 1);
-      sp = target;
+      var t = clamp((frameT() - bl.t0) / bl.dur, 0, 1);
+      sp = target; spV = 0;
       applyCam(mix(bl.from, camAtP(target), easeOut(t)));
       if (t < 1) kick(); else { bl = null; lastT = 0; }
       return;
     }
-    if (sp === null || !SMOOTH_TAU || reduce()) sp = target;
-    else sp += (target - sp) * (1 - Math.exp(-dt / SMOOTH_TAU));
-    if (Math.abs(target - sp) < 0.0004) sp = target;
+    // Critically damped spring toward the scroll position (exact step, frame-rate independent). The old exponential
+    // lerp's speed jumped up on every wheel notch and decayed until the next one (a pulse per notch, felt as stutter
+    // even at 60 fps); the spring carries its velocity across notches, so speed changes smoothly. ?spring=0 = old lerp.
+    if (sp === null || !SMOOTH_TAU || reduce()) { sp = target; spV = 0; }
+    else if (!SPRING) sp += (target - sp) * (1 - Math.exp(-dt / SMOOTH_TAU));
+    else {
+      var w = 2.15 / SMOOTH_TAU, x = sp - target, kv = (spV + w * x) * dt, ex = Math.exp(-w * dt);
+      sp = target + (x + kv) * ex; spV = (spV - w * kv) * ex;
+    }
+    if (Math.abs(target - sp) < 0.0004 && Math.abs(spV) < 0.02) { sp = target; spV = 0; }
     applyCam(camAtP(sp));
     if (sp !== target) kick(); else lastT = 0;
   }
@@ -324,7 +350,7 @@ export function initZoomCamera() {
   }
 
   function flightFrame() {
-    var t = clamp((now() - fl.t0) / fl.dur, 0, 1), e = easeIO(t);
+    var t = clamp((frameT() - fl.t0) / fl.dur, 0, 1), e = easeIO(t);
     var A = fl.from, B = fl.dest;
     var x = e * fl.N, k = Math.min(Math.floor(x), fl.N - 1);
     var u = fl.U[k] + (fl.U[k + 1] - fl.U[k]) * (x - k);
@@ -345,7 +371,7 @@ export function initZoomCamera() {
     var top = Math.round(topForP(P));
     try { window.scrollTo({ top: top, left: 0, behavior: 'instant' }); } catch (err) { window.scrollTo(0, top); }
     pos = null;
-    sp = scrollP();
+    sp = scrollP(); spV = 0;
     applyCam(camAtP(sp));
   }
 
