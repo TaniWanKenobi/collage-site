@@ -1,5 +1,15 @@
 [
   {
+    "file": "photos/hackathon-crew.jpg",
+    "caption": "hackathon crew",
+    "place": "",
+    "date": "Nov 2026",
+    "focus": "47% 50%",
+    "bucket": "landscape",
+    "width": 3000,
+    "height": 1998
+  },
+  {
     "file": "placeholder/photos/hackathon-desk.jpg",
     "caption": "hour 20 of the hackathon, still shipping",
     "place": "Jersey City, NJ",
