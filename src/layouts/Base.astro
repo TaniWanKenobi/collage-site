@@ -74,9 +74,25 @@ const ogImage = new URL(`${base}og.jpg`, Astro.site);
   <meta name="twitter:description" content={description}>
   <meta name="twitter:image" content={ogImage}>
   <meta name="theme-color" content="#282737">
-  <link rel="icon" href={`${base}favicon-32.png`} type="image/png" sizes="32x32">
+  <!-- Favicon: the Tamagotchi with its pet. Firefox animates the GIF; the script below cycles the same 4 frames
+       (public/favicon-frames/) for Chrome/Safari on a timer (no rAF), stops while the tab is hidden, and with
+       reduced motion pins the still first frame. -->
+  <link id="fav-gif" rel="icon" href={`${base}favicon.gif`} type="image/gif">
+  <link id="fav-32" rel="icon" href={`${base}favicon-32.png`} type="image/png" sizes="32x32">
   <link rel="icon" href={`${base}favicon-192.png`} type="image/png" sizes="192x192">
   <link rel="apple-touch-icon" href={`${base}apple-touch-icon.png`}>
+  <script is:inline define:vars={{ fb: base }}>(function () {
+    var g = document.getElementById('fav-gif'), p = document.getElementById('fav-32'), i = 0, t = 0;
+    if (!g || !p) return;
+    var src = function (n) { return fb + 'favicon-frames/' + n + '.png'; };
+    var set = function (n) { g.href = src(n); p.href = src(n); };
+    g.type = 'image/png';
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { set(0); return; }
+    var tick = function () { i = (i + 1) % 4; set(i); t = setTimeout(tick, 330); };
+    var go = function () { clearTimeout(t); t = 0; if (!document.hidden) t = setTimeout(tick, 330); };
+    document.addEventListener('visibilitychange', go);
+    go();
+  })();</script>
   <!-- Self-hosted Latin subsets (see README, "Fonts"): no third-party, render-blocking stylesheet. -->
   <link rel="preload" href={`${base}fonts/bricolage.woff2`} as="font" type="font/woff2" crossorigin>
   <style is:inline set:html={`
