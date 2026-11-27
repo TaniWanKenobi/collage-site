@@ -875,7 +875,9 @@ export function objectTx(key, pg, cover) {
     z: b.z || null, fin: b.fin || null, flight: b.flight || 0, pace: b.pace || null,
     page: function (op, W, H, cs) {
       var mid = op > 0 && op < 1;
-      if (!mid) { rest(op); prev = op; return; }
+      // At either end it rests once: every camera frame calls this for all 7 pages, and re-resting an already
+      // resting page rewrote its class and styles each frame for nothing.
+      if (!mid) { if (op !== prev) rest(op); prev = op; return; }
       // Starting from rest (either end): refresh clones / measurements so they match the page as it is now.
       // Also at set points on the way in, for content that loads late (the Places map's tiles).
       var again = (b.refreshAt || []).some(function (t) { return prev < t && op >= t; });

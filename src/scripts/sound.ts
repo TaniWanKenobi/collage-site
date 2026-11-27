@@ -108,17 +108,27 @@ function init() {
     }
   }
 
-  // First gesture: build the graph, decode the click file(s), start the music.
+  // The graph. Creating an AudioContext opens the audio device, which blocks the main thread for 50-90 ms on
+  // Windows (measured): done inside the first click, that froze the start of the click's zoom flight. So it is
+  // built while the browser is idle after load (it starts suspended, as browsers require before a gesture) and the
+  // first gesture only resumes it. A gesture that comes before the idle build still builds it then.
+  function build() {
+    if (ctx) return true;
+    const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return false;
+    ctx = new AC();
+    ctx.addEventListener('statechange', setCtxState);
+    master = ctx.createGain();
+    master.gain.value = muted ? 0 : 1;
+    master.connect(ctx.destination);
+    return true;
+  }
+  const whenIdle = (fn: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(fn, { timeout: 4000 }) : setTimeout(fn, 2000));
+  if (document.readyState === 'complete') whenIdle(build); else window.addEventListener('load', () => whenIdle(build), { once: true });
+
+  // First gesture: resume the graph, decode the click file(s), start the music.
   function unlock() {
-    if (!ctx) {
-      const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AC) return;
-      ctx = new AC();
-      ctx.addEventListener('statechange', setCtxState);
-      master = ctx.createGain();
-      master.gain.value = muted ? 0 : 1;
-      master.connect(ctx.destination);
-    }
+    if (!build() || !ctx) return;
     prepSfx();
     if (muted || document.hidden) { if (ctx.state === 'running') ctx.suspend().catch(() => {}); }
     else if (ctx.state !== 'running') ctx.resume().catch(() => {});

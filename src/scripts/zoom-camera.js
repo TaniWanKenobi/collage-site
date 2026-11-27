@@ -550,6 +550,29 @@ export function initZoomCamera() {
   TX = initTx({ root: root, stage: stage, pages: pages, covers: covers, order: ORDER, reduce: reduce() });
   HP = initHoverPreview({ order: ORDER, world: world, reduce: reduce, tx: function () { return TX; }, redraw: function (k) { if (cur && !isPhone()) drawPage(k, cur); } });
   measure();
+  // Pre-warm the pages. A hidden page (content-visibility: hidden, drawPage) has never been styled or laid out, so
+  // the first time a flight or scroll opens it, that frame did it all at once: ~90 ms for the Contact page on a fast
+  // laptop (measured), several times that on a slow phone, right at the start of the zoom. content-visibility:
+  // hidden keeps a subtree's rendering state once it has one, so each page is shown for one forced style + layout
+  // while the browser is idle (one page per idle slot, never while the camera moves) and hidden again before any
+  // paint: nothing is drawn, and the zoom later only paints.
+  (function prewarm() {
+    var todo = ORDER.slice();
+    var idle = window.requestIdleCallback || function (fn) { return setTimeout(fn, 200); };
+    function next() {
+      if (!todo.length || isPhone()) return;
+      if (fl || wc.on) { setTimeout(function () { idle(next, { timeout: 3000 }); }, 500); return; }
+      var k = todo.shift(), pg = pages[k];
+      if (pg && pg.style.contentVisibility === 'hidden') {
+        pg.style.contentVisibility = 'visible';
+        void pg.offsetHeight; // style + layout now, while idle
+        pg.style.contentVisibility = 'hidden';
+      }
+      idle(next, { timeout: 3000 });
+    }
+    function start() { idle(next, { timeout: 3000 }); }
+    if (document.readyState === 'complete') setTimeout(start, 1500); else window.addEventListener('load', function () { setTimeout(start, 1500); }, { once: true });
+  })();
   // The Looks picker (scripts/looks.ts) switches the transition and the smoothing live. A new transition is
   // redrawn at once for where the camera is (a flight in progress just carries on with it).
   window.addEventListener('looks:change', function (e) {
