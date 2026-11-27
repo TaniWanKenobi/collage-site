@@ -12,7 +12,8 @@
     "astro": "astro",
     "photos": "node scripts/photos/compute-focal-points.mjs",
     "bake:theme": "node scripts/bake-theme-default.mjs",
-    "check:placeholders": "node scripts/check-placeholders.mjs"
+    "check:placeholders": "node scripts/check-placeholders.mjs",
+    "add-photo": "node scripts/photos/add-photo.mjs"
   },
   "dependencies": {
     "@astrojs/react": "^7.1.2",

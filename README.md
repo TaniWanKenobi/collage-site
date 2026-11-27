@@ -25,6 +25,15 @@ npm run preview
 
 The build goes to `dist\`.
 
+## Add photos to the album
+
+1. Drop images (JPG, PNG, WebP; not HEIC) into `photos-inbox\`.
+2. Double-click `add-photos.cmd` (or run `npm run add-photo`). It asks a caption, place and date for each one; the date is filled in from the photo when it has one.
+
+Each photo is turned upright, shrunk to 3000 px, saved without its metadata (no GPS location goes public) to `src\assets\photos\`, put first in `src\data\photos.json`, and given a crop focus. Originals move to `photos-inbox\done\`.
+
+One photo, no questions: `npm run add-photo -- path\or\url.jpg --caption "Haven NYC" --place "New York, NY" --date "Nov 2026"` (add `--end` to put it last). Also `npm run add-photo -- --list`, `--remove <name>` and `--remove-placeholders`. To change a caption or the order, edit `src\data\photos.json`.
+
 ## Deploy
 
 `.github/workflows/deploy.yml` builds with `withastro/action` and publishes with `actions/deploy-pages` on every push to `main` (or by hand from the Actions tab).

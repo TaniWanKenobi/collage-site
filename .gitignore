@@ -8,3 +8,6 @@ dist/
 .wrangler/
 .dev.vars
 .env
+
+# Photo album drop folder (scripts/photos/add-photo.mjs)
+photos-inbox/
