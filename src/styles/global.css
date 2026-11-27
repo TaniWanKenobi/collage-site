@@ -408,10 +408,6 @@ html[data-theme] .places-map::after { content: ""; position: absolute; inset: 0;
 .ihb:is(:hover, :focus-visible) .ihb-alt { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: no-preference) { .ihb-dot, .ihb-label, .ihb-alt { transition: transform .3s ease, opacity .3s ease; } }
 
-/* Scramble titles: after Magic UI Hyper Text (MIT). scripts/hyper-text.ts swaps in these spans only while it runs. */
-.ht-word { white-space: nowrap; }
-.ht-ch { display: inline-block; text-align: center; }
-
 /* Spinning stamp ring: after Magic UI Spinning Text (MIT). Static at rest, turns only while hovered. */
 .spin-ring { position: absolute; inset: 0; pointer-events: none; }
 .spin-ring > span { position: absolute; left: 50%; top: 50%; width: 1ch; height: 1em; margin: -.5em 0 0 -.5ch; line-height: 1; text-align: center; transform: rotate(var(--a)) translateY(var(--r)); }
