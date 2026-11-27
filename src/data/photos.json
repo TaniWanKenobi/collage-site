@@ -1,5 +1,15 @@
 [
   {
+    "file": "photos/hack-club-film.jpg",
+    "caption": "Hack Club, on film",
+    "place": "New York, NY",
+    "date": "Nov 2026",
+    "focus": "50% 50%",
+    "bucket": "landscape",
+    "width": 3000,
+    "height": 1998
+  },
+  {
     "file": "photos/hackathon-crew.jpg",
     "caption": "Haven NYC",
     "place": "New York, NY",
