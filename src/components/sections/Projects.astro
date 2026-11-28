@@ -6,6 +6,7 @@ import models from '../../data/models.json';
 import KINDS from '../../data/kinds.json';
 import '../../styles/accomplishments.css'; // shared filter-chip styles
 import '../../styles/projects.css'; // the cards and list views
+import '../../styles/pill-bar.css'; // the Cards / List pill
 interface Props { back?: boolean }
 // Stand-in screenshots (tracked placeholders) for projects that have no `image` yet.
 const phShots = Object.values(import.meta.glob<{ default: ImageMetadata }>('../../assets/placeholder/projects/*.jpg', { eager: true })).map((m) => m.default.src);
@@ -22,12 +23,12 @@ const VIEW = { ice3dp: { elev: 22, azim: 35, fill: 1.06 }, tamagotchi: { elev: 3
         <button type="button" class="mono acc-filter" data-ripple data-kind-filter={k.verb} aria-pressed={k.verb === 'makes' ? 'true' : 'false'}>{k.label}</button>
       ))}
     </div>
-    <!-- Cards / List: Radix Themes SegmentedControl (MIT), ported to plain HTML/CSS; icons Lucide "layout-grid" and "list" (ISC).
-         A radio group with a sliding thumb; the bold label is stacked over the regular one so the width never shifts. -->
-    <div class="proj-views" role="radiogroup" aria-label="View">
-      <span class="proj-views-thumb" aria-hidden="true"></span>
-      <button type="button" class="proj-view" role="radio" data-view="cards" aria-checked="true" tabindex="0"><span class="lbl"><span class="off" aria-hidden="true"><svg viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>Cards</span><span class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>Cards</span></span></button>
-      <button type="button" class="proj-view" role="radio" data-view="list" aria-checked="false" tabindex="-1"><span class="lbl"><span class="off" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 5h.01M3 12h.01M3 19h.01M8 5h13M8 12h13M8 19h13"/></svg>List</span><span class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h.01M3 12h.01M3 19h.01M8 5h13M8 12h13M8 19h13"/></svg>List</span></span></button>
+    <!-- Cards / List: Fallen's review tab bar (hackclub/fallen, ReviewTabBar.svelte) as a radio group: a raised pill
+         glides between the two on a spring and can be dragged across (scripts/pill-bar.ts, styles/pill-bar.css).
+         Icons Lucide "layout-grid" and "list" (ISC). -->
+    <div class="proj-views pbi" role="radiogroup" aria-label="View">
+      <button type="button" class="pbi-tab" role="radio" data-view="cards" aria-checked="true" tabindex="0"><span class="pbi-inner"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>Cards</span></button>
+      <button type="button" class="pbi-tab" role="radio" data-view="list" aria-checked="false" tabindex="-1"><span class="pbi-inner"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h.01M3 12h.01M3 19h.01M8 5h13M8 12h13M8 19h13"/></svg>List</span></button>
     </div>
     <script is:inline>
       // Before the cards are parsed: the saved view goes on <html> (styles/projects.css), so a list never paints as cards first.
@@ -98,32 +99,20 @@ const VIEW = { ice3dp: { elev: 22, azim: 35, fill: 1.06 }, tamagotchi: { elev: 3
     });
     try { localStorage.setItem('proj-view', v); } catch { /* private mode or storage off: the view just isn't remembered */ }
   };
-  // The switch morphs instead of jumping (View Transitions API, styles in styles/projects.css): every shown card, its
-  // picture and its title get a name for the length of the transition, so each glides from its grid spot to its row.
-  // Names are only set on the instance that's on screen (the section can be in the DOM twice and names must be unique),
-  // and cleared afterwards. No API or reduced motion: the plain instant switch.
+  // The switch is instant and the cards on screen fade up into their new layout. (It used to morph each card from
+  // grid to row with a View Transition, but snapshotting the cards and the live 3D canvases cost a 150-200 ms frozen
+  // frame and ~1 s of 33-80 ms frames, so the pill's glide stuttered.) Opacity + transform only: compositor work.
   const switchView = (v: string) => {
     if ((document.documentElement.dataset.projView ?? 'cards') === v) return;
-    if (!('startViewTransition' in document) || matchMedia('(prefers-reduced-motion: reduce)').matches) { setView(v); return; }
-    const named: HTMLElement[] = [];
-    const name = (el: Element | null, n: string, cls: string) => {
-      if (!(el instanceof HTMLElement)) return;
-      el.style.setProperty('view-transition-name', n);
-      el.style.setProperty('view-transition-class', cls);
-      named.push(el);
-    };
-    roots.filter((r) => r.getClientRects().length).forEach((root, ri) => {
-      name(root.querySelector('.acc-filters'), `pj${ri}-filters`, 'pj-bar');
-      name(root.querySelector('.proj-note'), `pj${ri}-note`, 'pj-bar');
-      name(root.querySelector('.proj-views'), `pj${ri}-views`, 'pj-ctl');
-      root.querySelectorAll<HTMLElement>('.proj-card:not([hidden])').forEach((c, i) => {
-        name(c, `pj${ri}-c${i}`, 'pj-card');
-        name(c.querySelector(':scope > :is(.m3d, .proj-shot)'), `pj${ri}-i${i}`, 'pj-img');
-        name(c.querySelector(':scope > h3'), `pj${ri}-t${i}`, 'pj-title');
-      });
-    });
-    const t = (document as Document & { startViewTransition: (cb: () => void) => { finished: Promise<void> } }).startViewTransition(() => setView(v));
-    t.finished.finally(() => named.forEach((el) => { el.style.removeProperty('view-transition-name'); el.style.removeProperty('view-transition-class'); }));
+    setView(v);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let k = 0;
+    roots.filter((r) => r.getClientRects().length).forEach((root) => root.querySelectorAll<HTMLElement>('.proj-card:not([hidden])').forEach((c) => {
+      const r = c.getBoundingClientRect();
+      if (r.bottom < 0 || r.top > innerHeight) return;
+      c.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }],
+        { duration: 220, delay: Math.min(k++, 6) * 25, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: 'backwards' });
+    }));
   };
   roots.forEach((root) => {
     root.dataset.projReady = '1';
@@ -143,6 +132,11 @@ const VIEW = { ice3dp: { elev: 22, azim: 35, fill: 1.06 }, tamagotchi: { elev: 3
       switchView(views[n].dataset.view!);
     });
   });
+  // The pill (glide + drag). It reads aria-checked and picks by clicking, so setView above stays in charge.
+  import('../../scripts/pill-bar').then(({ mountPillBar }) => roots.forEach((root) => {
+    const bar = root.querySelector<HTMLElement>('.proj-views');
+    if (bar) mountPillBar(bar, 'aria-checked', false);
+  }));
   const fromUrl = new URLSearchParams(location.search).get('kind');
   if (fromUrl) roots.forEach((r) => setKind(r, fromUrl));
   window.addEventListener('proj-kind', (e) => roots.forEach((r) => setKind(r, (e as CustomEvent<string>).detail)));

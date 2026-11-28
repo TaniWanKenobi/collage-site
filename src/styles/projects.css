@@ -6,26 +6,8 @@
      stack as a small mono line over each name and the thumbnail at the end of the row.
    Ported from the design-a experiments ("cards" and "sidebar"). Phone layout is below 760px (components/PhoneCollage.astro). */
 
-/* ---- shared: the filter chips and the view toggle on one bar ---- */
+/* ---- shared: the filter chips and the view toggle on one bar (the toggle itself: styles/pill-bar.css) ---- */
 .proj-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; }
-/* Cards / List: Radix Themes SegmentedControl (MIT), ported. A sunken track, a raised thumb that slides 100 ms to the
-   chosen side (html[data-proj-view] picks the side, so it's right before any script runs), bold label on the chosen one. */
-.proj-views { position: relative; isolation: isolate; flex: none; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; min-width: max-content; height: 36px; border-radius: 8px; background: color-mix(in srgb, var(--text) 9%, var(--bg)); font-size: 14px; }
-.proj-view { all: unset; position: relative; display: flex; align-items: stretch; padding: 0 16px; border-radius: inherit; color: var(--text); cursor: pointer; }
-.proj-view .lbl { display: grid; align-items: center; justify-items: center; flex-grow: 1; }
-.proj-view .lbl > span { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 8px; transition: opacity 80ms; }
-.proj-view svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.proj-view .off { font-weight: 400; opacity: 1; transition-timing-function: ease-out; }
-.proj-view .on { font-weight: 600; opacity: 0; transition-timing-function: ease-in; }
-.proj-view[aria-checked="true"] .off { opacity: 0; transition-timing-function: ease-in; }
-.proj-view[aria-checked="true"] .on { opacity: 1; transition-timing-function: ease-out; }
-@media (hover: hover) { .proj-view[aria-checked="false"]:hover { background: color-mix(in srgb, var(--text) 5%, transparent); } }
-.proj-view:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
-.proj-views-thumb { position: absolute; top: 0; left: 0; z-index: -1; width: 50%; height: 100%; transition: transform 100ms; }
-html[data-proj-view="list"] .proj-views-thumb { transform: translateX(100%); }
-.proj-views-thumb::before { content: ""; position: absolute; inset: 2px; border-radius: 6px; background: color-mix(in srgb, var(--text) 14%, var(--bg)); box-shadow: 0 0 0 1px var(--line), 0 1px 2px color-mix(in srgb, var(--shadow) 60%, transparent); }
-@media (prefers-reduced-motion: reduce) { .proj-views-thumb, .proj-view .lbl > span { transition: none; } }
-@media (max-width: 759px) { .proj-views { height: 44px; } }
 .proj-note { margin: 0; font-size: 13px; color: var(--muted); }
 
 .proj .proj-card { display: flex; flex-direction: column; gap: 8px; background: transparent; color: var(--text); box-shadow: none; }
@@ -89,22 +71,7 @@ html[data-proj-view="list"] .proj .proj-card .m3d-load::before { content: "3D" /
 html[data-proj-view="list"] .proj .proj-card .m3d-load[hidden],
 html[data-proj-view="list"] .proj .proj-card .m3d:is(.is-live, .is-loading) .m3d-load { display: none; }
 
-/* ---- the Cards <-> List morph (switchView in Projects.astro names the parts only while it runs) ----
-   Pictures keep their 16:10 shape in both views, so they simply fly and shrink. Titles move at their real size (no
-   stretching). A card's own box (text, tags, link) and the filter bar change shape, so their old look fades out fast and
-   the new one fades in behind it, pinned top-left and clipped to the moving box instead of being squashed. */
-::view-transition-group(.pj-card), ::view-transition-group(.pj-img), ::view-transition-group(.pj-title),
-::view-transition-group(.pj-bar), ::view-transition-group(.pj-ctl) { animation-duration: 380ms; animation-timing-function: cubic-bezier(.2, .7, .2, 1); }
-::view-transition-image-pair(.pj-card), ::view-transition-image-pair(.pj-bar) { overflow: clip; }
-::view-transition-old(.pj-card), ::view-transition-new(.pj-card),
-::view-transition-old(.pj-bar), ::view-transition-new(.pj-bar) { width: 100%; height: 100%; object-fit: none; object-position: left top; }
-::view-transition-old(.pj-card), ::view-transition-old(.pj-bar) { animation-duration: 140ms; }
-::view-transition-new(.pj-card), ::view-transition-new(.pj-bar) { animation-delay: 190ms; animation-duration: 220ms; animation-fill-mode: both; }
-::view-transition-old(.pj-title), ::view-transition-new(.pj-title) { width: auto; height: auto; }
-/* The toggle just slides to its new spot; its thumb animates by itself, so no cross-fade of two thumbs. */
-::view-transition-old(.pj-ctl) { display: none; }
-::view-transition-new(.pj-ctl) { animation: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .proj-view,html:not([data-proj-view="list"]) .proj .proj-card { transition: none; }
+  html:not([data-proj-view="list"]) .proj .proj-card { transition: none; }
 }

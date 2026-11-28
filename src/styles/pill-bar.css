@@ -1,0 +1,35 @@
+/* In-page segmented pill bar (scripts/pill-bar.ts), after Fallen's review tab bar. Same height and surface as the
+   Cards / List control (styles/projects.css) so the two read as one family. */
+.pbi {
+  position: relative; display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 2px; padding: 4px;
+  border-radius: 999px; background: var(--bg-2); box-shadow: 0 0 0 1px var(--line);
+}
+.pbi > .pbi-tab, .pbi-layer > .pbi-tab {
+  position: relative; z-index: 1; display: inline-flex; align-items: center; min-height: 36px; padding: 0 16px;
+  border: 0; border-radius: 999px; background: none; color: var(--text); font: inherit; font-size: 13px; font-weight: 500;
+  white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.pbi > .pbi-tab { opacity: 0.55; transition: opacity 0.15s; }
+.pbi > .pbi-tab:hover:not([data-state='active']) { opacity: 0.85; }
+.pbi-inner { display: inline-flex; align-items: center; gap: 0.4rem; transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.pbi > .pbi-tab[data-state='active'] { cursor: grab; touch-action: none; }
+.pbi[data-dragging], .pbi[data-dragging] .pbi-tab { cursor: grabbing; }
+.pbi[data-dragging] { user-select: none; }
+.pbi[data-dragging] .pbi-inner { transition: none; }
+.pbi > .pbi-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* the raised pill */
+.pbi-ind {
+  position: absolute; z-index: 0; left: 0; top: 0; border-radius: 999px; opacity: 0;
+  background: var(--bg); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 0 0 1px var(--line);
+}
+/* the coloured twin of the row, clipped to the pill; same box model as the bar so its tabs land on the real ones */
+.pbi-layer {
+  position: absolute; inset: 0; z-index: 2; pointer-events: none; display: flex; align-items: center;
+  gap: 2px; padding: 4px; opacity: 0; clip-path: inset(0 100% 0 0);
+}
+.pbi-layer > .pbi-tab { color: var(--accent-ink); }
+.pbi[data-on] > .pbi-ind, .pbi[data-on] > .pbi-layer { opacity: 1; }
+.pbi svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* Cards / List (Projects.astro) */
+.pbi.proj-views { flex: none; display: inline-flex; height: auto; border-radius: 999px; background: var(--bg-2); font-size: 14px; }
+@media (prefers-reduced-motion: reduce) { .pbi-inner { transition: none; } }
