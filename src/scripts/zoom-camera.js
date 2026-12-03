@@ -5,6 +5,8 @@ import { STACKED_MQ } from './slot-view.js';
 import { initTx } from './zoom-tx.js';
 import { initHoverPreview } from './hover-preview.js';
 import { warmTransitions, warmPage } from './gpu-warm.js';
+import { initBlurSprites } from './blur-sprites.js';
+import { initTaglineHalo } from './tagline-halo.js';
 
 export function initZoomCamera() {
   'use strict';
@@ -156,18 +158,43 @@ export function initZoomCamera() {
   // frame pending): a wall-clock 180 ms used to fire inside one stalled frame, mid-scroll, dropping all the layers.
   // Each drop + re-make re-rasters every piece (the children are layers too, global.css), two frames in a row.
   // ?rr=0: the old rules, for A/B; ?rr=2: also no drift re-make during a scroll (one layer per motion, like a flight).
+  // Flights: no re-make while zooming IN (the layer made at take-off is magnified, soft mid-flight, re-rastered sharp
+  // at landing). Each re-make is two full re-rasters of the visible collage (drop frame + new layer), the main GPU stall
+  // in a click flight (~250 ms per zoom-in on the test laptop). Zooming OUT still re-makes at RASTER_OUT: a layer kept
+  // at a high scale while the view widens rasters (scale ratio)^2 more area per frame, measured worse.
+  // Opt-in (?fz=1) for now: it halved the projects flight's stalls in quiet A/B runs, but over 14+14 runs the total
+  // across all flights was not better (noisy machine), so it is not the default yet.
+  var FZ = /[?&]fz=1/.test(location.search);
+  // ?core=2: a flight re-makes the world layer less often. Zooming in it is never re-made (as ?fz=1). Zooming out it
+  // re-makes when the zoom has dropped RO times below the layer's scale (?ro=, default RASTER_OUT, as the scroll).
+  // RO=3 (fewer re-makes) was tried and measured worse: a layer held up to 3x above its shown scale has up to 9x the
+  // raster area as the view widens. Whole cycle of all 7 sections, dropped frames, ro=3 vs ro=1.45 in 6 of 6 pairs:
+  // 103/70, 63/55, 121/82, 232/92, 168/124, 203/101 (ro=1.45 about level with ?tx=fade); ro=1000 (never) worse still.
+  // Landing re-rasters sharp as before (restCheck).
+  var CORE2 = !/[?&]core=[01](&|$)/.test(location.search);
+  if (CORE2) document.documentElement.classList.add('core2'); // CSS gate for ?core=2 (accomplishments.css)
+  var RO = parseFloat((/[?&]ro=([\d.]+)/.exec(location.search) || [0, "1.45"])[1]);
   var RR = (/[?&]rr=(\d)/.exec(location.search) || [0, '1'])[1];
   var RASTER_DRIFT = 3.5, RASTER_OUT = 1.45, REST_MS = 180, wc = { on: false, s: 1, timer: 0, at: -1e9 }, inTick = false;
   function settleWorld() { wc.on = false; world.style.willChange = ''; }
+  // A section page fully open at rest covers the whole screen, but the collage under it (the 3D slots' canvases too) was
+  // still painted and composited every frame. At rest with a page held, the world is hidden except that page
+  // (global.css #zm-world.zm-covered); any camera write shows it again in that same frame, before the page can move
+  // or fade, so open/close transitions are unchanged. Opt-in (?hide=1): landed pages sit a few px off the screen edge
+  // on some sections (rotation / rounding), and hiding the world changes that sliver at rest; no frame gain measured.
+  var HIDE = /[?&]hide=1/.test(location.search);
+  function cover(on) { if (HIDE && world.classList.contains('zm-covered') !== on) world.classList.toggle('zm-covered', on); }
   function restCheck() {
     if (RR !== '0' && (raf || fl || bl)) { wc.timer = setTimeout(restCheck, REST_MS); return; }
     settleWorld();
+    cover(!!cur && ORDER.some(function (k) { return (cur.ops[k] || 0) >= 0.99; }));
   }
   function worldMoved(s) {
+    cover(false);
     var t = now(), moving = RR === '0' ? t - wc.at < 100 : inTick;
     wc.at = t;
     if (!wc.on) { if (moving) { wc.on = true; wc.s = s; world.style.willChange = 'transform'; } }
-    else if (RR !== '2' && (s > wc.s * RASTER_DRIFT || s < wc.s / RASTER_OUT)) settleWorld();
+    else if (RR !== '2' && ((s > wc.s * RASTER_DRIFT && !((FZ || CORE2) && fl)) || s < wc.s / (CORE2 && fl ? RO : RASTER_OUT))) settleWorld();
     clearTimeout(wc.timer);
     wc.timer = setTimeout(restCheck, REST_MS);
   }
@@ -204,6 +231,7 @@ export function initZoomCamera() {
     // Pieces lift on hover only near the overview (global.css .zm-lift); toggled only when it changes.
     if (world.classList.contains('zm-lift') !== (zn <= 0.3)) world.classList.toggle('zm-lift', zn <= 0.3);
     setHud(zn >= 0.5 || anyOpen ? c.i : -1);
+    if (!ORDER.some(function (k) { return (c.ops[k] || 0) >= 0.99; })) cover(false);
     publish(c, zn);
   }
 
@@ -599,6 +627,9 @@ export function initZoomCamera() {
   urlKey = initial || '';
   TX = initTx({ root: root, stage: stage, pages: pages, covers: covers, order: ORDER, reduce: reduce() });
   HP = initHoverPreview({ order: ORDER, world: world, reduce: reduce, tx: function () { return TX; }, redraw: function (k) { if (cur && !isPhone()) drawPage(k, cur); } });
+  // ?core=1: the collage's blurred shadows as bitmaps (blur-sprites.js). Each world re-make above re-rasters the
+  // visible collage at the camera's zoom, and a CSS blur's cost grows with that zoom; a bitmap of the blur does not.
+  if (!/[?&]core=0(&|$)/.test(location.search)) { initBlurSprites(world); initTaglineHalo(world); }
   measure();
   // Pre-warm the pages. A hidden page (content-visibility: hidden, drawPage) has never been styled or laid out, so
   // the first time a flight or scroll opens it, that frame did it all at once: ~90 ms for the Contact page on a fast
@@ -612,14 +643,18 @@ export function initZoomCamera() {
     var paint = !(navigator.connection && navigator.connection.saveData) && !/[?&]warm=0/.test(location.search);
     var idle = window.requestIdleCallback || function (fn) { return setTimeout(fn, 200); };
     var sheet = paint; // then the transitions' own kinds of draws (gpu-warm.js), once all pages are done
+    // ?warmlog=1: a log of the warm-up (start / done / abort per page and for the sheet), for measuring only.
+    var WL = /[?&]warmlog=1/.test(location.search) ? (window.__warmLog = []) : null;
+    var log = function (m) { if (WL) WL.push([Math.round(performance.now()), m]); };
     function next() {
       if (isPhone()) return;
       if (fl || wc.on) { setTimeout(function () { idle(next, { timeout: 3000 }); }, 500); return; }
       if (!todo.length) {
         if (!sheet) return;
         sheet = false;
-        var stop = warmTransitions(function () { warmUndo = null; });
-        warmUndo = function () { warmUndo = null; stop(); sheet = true; setTimeout(function () { idle(next, { timeout: 3000 }); }, 1000); };
+        log('sheet start');
+        var stop = warmTransitions(function () { warmUndo = null; log('sheet done'); });
+        warmUndo = function () { warmUndo = null; stop(); sheet = true; log('sheet abort'); setTimeout(function () { idle(next, { timeout: 3000 }); }, 1000); };
         return;
       }
       var k = todo.shift(), pg = pages[k];
@@ -634,11 +669,12 @@ export function initZoomCamera() {
       // page needs (its rounded cards, gradients, images, blend modes, filters) now, not in the middle of the first
       // flight to it, where they cost 0.3-1.3 s of stalls (Projects, Places). Any camera frame aborts it (tick), and
       // the page is tried again later.
+      log(k + ' start');
       var stop = warmPage(pg, function () {
-        warmUndo = null;
+        warmUndo = null; log(k + ' done');
         setTimeout(function () { idle(next, { timeout: 3000 }); }, 400); // let the compiles finish off-thread
       });
-      warmUndo = function () { warmUndo = null; stop(); todo.unshift(k); setTimeout(function () { idle(next, { timeout: 3000 }); }, 1000); };
+      warmUndo = function () { warmUndo = null; stop(); todo.unshift(k); log(k + ' abort'); setTimeout(function () { idle(next, { timeout: 3000 }); }, 1000); };
     }
     function start() { idle(next, { timeout: 3000 }); }
     if (document.readyState === 'complete') setTimeout(start, 1500); else window.addEventListener('load', function () { setTimeout(start, 1500); }, { once: true });

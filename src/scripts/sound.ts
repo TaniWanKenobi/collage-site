@@ -110,8 +110,8 @@ function init() {
 
   // The graph. Creating an AudioContext opens the audio device, which blocks the main thread for 50-90 ms on
   // Windows (measured): done inside the first click, that froze the start of the click's zoom flight. So it is
-  // built while the browser is idle after load (it starts suspended, as browsers require before a gesture) and the
-  // first gesture only resumes it. A gesture that comes before the idle build still builds it then.
+  // built ahead of the first click where possible (below; it starts suspended, as browsers require before a gesture)
+  // and the first gesture only resumes it. A gesture that comes before that still builds it then.
   function build() {
     if (ctx) return true;
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -123,8 +123,18 @@ function init() {
     master.connect(ctx.destination);
     return true;
   }
-  const whenIdle = (fn: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(fn, { timeout: 4000 }) : setTimeout(fn, 2000));
-  if (document.readyState === 'complete') whenIdle(build); else window.addEventListener('load', () => whenIdle(build), { once: true });
+  // Not during the page load any more: that idle build was a 160-400 ms task on a 4x throttled CPU for every visitor,
+  // most of whom never click. Nothing can sound before a gesture anyway, so it is built on the first mouse movement
+  // (on desktop that comes before the first click, so the click's flight still only resumes it), or by the first
+  // gesture itself (touch, keyboard). Lite mode skips the mouse-move build: there only a gesture builds it.
+  if (!document.documentElement.hasAttribute('data-lite')) {
+    const early = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;
+      document.removeEventListener('pointermove', early, true);
+      build();
+    };
+    document.addEventListener('pointermove', early, { capture: true, passive: true });
+  }
 
   // First gesture: resume the graph, decode the click file(s), start the music.
   function unlock() {

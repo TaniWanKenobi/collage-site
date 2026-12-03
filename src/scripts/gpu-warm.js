@@ -64,17 +64,64 @@ function html(src) {
         ${tile(0, 0)}${tile(50, 0)}${tile(0, 50)}${tile(50, 50)}</div></div>
     </div>`;
   const L = 'position:absolute;inset:0;will-change:transform;';
-  return `<div style="${L}">${boxes}</div><div style="${L}">${paths}</div><div style="${L}">${map}</div>`;
+  const rr = CORE2 ? rounded(src, B) : '';
+  return `<div style="${L}">${boxes}</div><div style="${L}">${paths}</div><div style="${L}">${map}</div>`
+    + (rr ? `<div style="${L}">${rr}</div><div style="${L}transform:translateZ(0) scale(.913)">${rr}</div>` : '');
+}
+
+// ?core=2: the Places map as the display compositor draws it when the page lands: its Leaflet panes are layers inside
+// the map's 4px rounded clip, under the theme's filter, with the colour-blend ::after and fading tiles over them. Those
+// composite programs (blend on a rounded clip 0.31 s, rounded-clip quads ~0.1 s each, the filter chains ~0.05 s) were
+// compiled at landing; here every piece is its own layer, in a sheet that is one render pass at 1% (filter: opacity).
+function mapLayers(src) {
+  const tile = (x, y, st) => `<img alt="" src="${src}" style="position:absolute;left:${x}%;top:${y}%;width:50%;height:50%;object-fit:fill;transform:translate3d(0,0,0);will-change:transform;${st || ''}">`;
+  const map = (l, t, op) => `<div class="places-map" style="position:absolute;left:${l}%;top:${t}%;width:40%;height:40%;min-height:0;will-change:transform${op ? ';opacity:' + op : ''}">`
+    + `<div class="leaflet-tile-pane" style="position:absolute;inset:0;will-change:transform"><div style="position:absolute;inset:0;transform:translate3d(0,0,0) scale(1.02);will-change:transform">`
+    + `${tile(0, 0)}${tile(50, 0, 'opacity:.5')}${tile(0, 50, 'mix-blend-mode:plus-lighter;opacity:.6')}${tile(50, 50)}</div></div>`
+    + `<div style="position:absolute;left:10%;top:10%;width:20%;height:20%;background:var(--accent);will-change:transform"></div></div>`;
+  const F = ['grayscale(1) brightness(.48) contrast(2.6)', 'grayscale(1) brightness(.48) contrast(2.6) sepia(.55) hue-rotate(212deg) saturate(1.9)', 'grayscale(1) brightness(1.15) contrast(1.6)'];
+  const box = (l, t, st) => `<div style="position:absolute;left:${l}%;top:${t}%;width:15%;height:20%;${st}">`;
+  const plain = (l, t, f) => box(l, t, 'border-radius:4px;overflow:hidden;will-change:transform;background:var(--bg)') + `<div style="position:absolute;inset:0;will-change:transform;filter:${f}">${tile(0, 0)}${tile(50, 50)}</div></div>`;
+  const flat = (l, t, f) => box(l, t, `filter:${f}`) + `<img alt="" src="${src}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:fill"></div>`;
+  const scl = (l, t, f) => box(l, t, 'border-radius:4px;overflow:hidden;will-change:transform;transform:scale(1.173) translate(.3px,.6px)')
+    + `<div style="position:absolute;inset:0;will-change:transform;transform:translate3d(.4px,0,0) scale(1.02);filter:${f}">${tile(0, 0)}</div>`
+    + `<div style="position:absolute;inset:20%;will-change:transform;background:var(--accent)"></div></div>`;
+  return F.map((f, i) => flat(2 + i * 16, 78, f) + scl(50 + i * 16, 78, f) + plain(50 + i * 16, 55, f)).join('') + map(2, 2) + map(50, 2, '.6')
+    + `<div style="position:absolute;left:2%;top:50%;width:40%;height:40%;transform:scale(1.37);transform-origin:0 0;will-change:transform">${map(0, 0)}</div>`;
+}
+
+// ?core=2: the same kinds of draws on rounded (or rotated) boxes. Graphite draws those with another program (its
+// AnalyticRRect step), so the warm-ups above, on square boxes, never compiled it: cold-flight traces showed it compiled
+// mid-flight (Wins doors' shade gradient: 0.5-0.8 s; Places: a 4-stop gradient 0.47 s and the recoloured tiles 0.27 s).
+// Gradients of 2-4 stops and with implicit end stops, map-like tiles under each theme's filter in a 4px rounded clip
+// with the colour-blend layer over them, also with layers inside the clip. Twice, the second at a fractional scale.
+const CORE2 = typeof location !== 'undefined' && !/[?&]core=[01](&|$)/.test(location.search);
+function rounded(src, B) {
+  const grads = ['linear-gradient(90deg, transparent, rgba(0,0,0,.55))', 'linear-gradient(90deg, transparent 30%, rgba(0,0,0,.55) 46%, transparent 46%)',
+    'linear-gradient(90deg, transparent 30%, rgba(0,0,0,.85) 30%, rgba(0,0,0,.85) 40%, transparent 40%)',
+    'linear-gradient(135deg, transparent 40px, rgba(255,255,255,.25) 60px, rgba(0,0,0,.22) 70px, transparent 71px)'];
+  const rr = (l, t, r) => grads.map((g, i) => `<div style="${B}left:${l + i * 6}%;top:${t}%;width:5%;height:12%;border-radius:${r}px;background:${g}"></div>`).join('');
+  const pic = (st) => (src ? `<img alt="" src="${src}" style="position:absolute;${st}">` : '');
+  const card = (l, t) => `<div style="${B}left:${l}%;top:${t}%;width:18%;height:22%;border-radius:4px;overflow:hidden;isolation:isolate;background:var(--bg)">`;
+  const blend = `<div style="${B}inset:0;background:var(--surface);mix-blend-mode:color"></div></div>`;
+  const tiles = (l, t, f) => card(l, t) + `<div style="${B}inset:0;${f}">${pic('inset:0;width:100%;height:100%;object-fit:cover')}</div>` + blend
+    + pic(`left:${l}%;top:${t + 24}%;width:18%;height:12%;object-fit:cover;border-radius:4px;mix-blend-mode:color`)
+    + card(l, t + 58) + `<div style="${B}inset:0;transform:translate3d(0,0,0);${f}">${pic('left:-3px;top:-2px;width:110%;height:100%;object-fit:fill;transform:translate3d(0,0,0) scale(1.02)')}`
+    + `<div style="${B}left:10%;top:10%;width:30%;height:30%;background:var(--accent)"></div>${pic('left:40%;top:40%;width:40%;height:40%;mix-blend-mode:plus-lighter')}</div>` + blend;
+  const flt = ['filter:grayscale(1) brightness(.48) contrast(2.6)', 'filter:grayscale(1) brightness(.48) contrast(2.6) sepia(.55) hue-rotate(212deg) saturate(1.9)', 'filter:grayscale(1) brightness(1.15) contrast(1.6)'];
+  return rr(2, 4, 4) + rr(2, 20, 14) + `<div style="${B}left:2%;top:36%;width:30%;height:20%;transform:scale(1.37) rotate(.4deg);transform-origin:0 0">${rr(0, 0, 4)}</div>`
+    + flt.map((f, i) => tiles(40 + i * 19, 4, f)).join('');
 }
 
 // One invisible full-screen sheet: its own layer at 1% opacity, so what is in it rasters at full strength, at
 // screen scale (as in a flight). Waits for its images (up to 1.5 s), draws a few frames, removes itself, calls done().
 // Returns abort(), which removes it at once (any camera frame calls it first).
-function warmShow(fill, done) {
+function warmShow(fill, done, fx) {
   const box = document.createElement("div");
   box.setAttribute("aria-hidden", "true");
   box.inert = true;
-  box.style.cssText = "position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:2147483646;pointer-events:none;opacity:.01;will-change:opacity;overflow:hidden;contain:strict";
+  box.style.cssText = "position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:2147483646;pointer-events:none;overflow:hidden;contain:strict;"
+    + (fx ? "filter:opacity(.01);will-change:filter" : "opacity:.01;will-change:opacity");
   fill(box);
   // Inside #zm-root, so the page styles scoped to it apply.
   (document.getElementById("zm-root") || document.body).appendChild(box);
@@ -96,7 +143,13 @@ function warmShow(fill, done) {
 // The transitions' own kinds of draws, and the Places map stand-in.
 export function warmTransitions(done) {
   const pic = document.querySelector("#zm-world img[src]");
-  return warmShow((box) => { box.innerHTML = html(pic ? pic.currentSrc || pic.src : ""); }, done);
+  const src = pic ? pic.currentSrc || pic.src : "";
+  if (!CORE2 || !src) return warmShow((box) => { box.innerHTML = html(src); }, done);
+  // ?core=2: then the Places map's composite layers (mapLayers), as a second sheet; abort() stops whichever is up.
+  let stop = warmShow((box) => { box.innerHTML = html(src); }, () => {
+    stop = warmShow((box) => { box.innerHTML = mapLayers(src); }, done, true);
+  });
+  return () => stop();
 }
 
 // A copy of one section page at full screen size: its rounded cards, gradients, images, blend modes and filters.

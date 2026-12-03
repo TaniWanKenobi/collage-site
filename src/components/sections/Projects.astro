@@ -7,9 +7,13 @@ import KINDS from '../../data/kinds.json';
 import '../../styles/accomplishments.css'; // shared filter-chip styles
 import '../../styles/projects.css'; // the cards and list views
 import '../../styles/pill-bar.css'; // the Cards / List pill
+import { Image } from 'astro:assets';
 interface Props { back?: boolean }
-// Stand-in screenshots (tracked placeholders) for projects that have no `image` yet.
-const phShots = Object.values(import.meta.glob<{ default: ImageMetadata }>('../../assets/placeholder/projects/*.jpg', { eager: true })).map((m) => m.default.src);
+// Stand-in screenshots (tracked placeholders) for projects that have no `image` yet. Served as webp at a few widths
+// (srcset): a card is ~375 of the page's 1440 CSS px (about 27vw once the page fills the screen), so a 1x laptop
+// screen fetches the 400w copy instead of the 1200px JPEG.
+const phShots = Object.values(import.meta.glob<{ default: ImageMetadata }>('../../assets/placeholder/projects/*.jpg', { eager: true })).map((m) => m.default);
+const SHOT_SIZES = '(max-width: 759.98px) 100vw, (max-aspect-ratio: 17/20) 50vw, 27vw';
 const projects = (await getCollection('projects')).sort((a, b) => a.data.order - b.data.order);
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 // Camera per model in the 16:10 cards (elevation, azimuth in degrees; fill = share of the card's height).
@@ -41,7 +45,6 @@ const VIEW = { ice3dp: { elev: 22, azim: 35, fill: 1.06 }, tamagotchi: { elev: 3
     </script>
   </div>
   <p class="sr-only" aria-live="polite" data-proj-status></p>
-  <p class="mono proj-note">in 3D · drag to rotate</p>
   <div class="proj-grid proj-grid--models">
     {models.map((m, i) => (
       <article class="proj-card" data-kinds={m.kinds.join(' ')}>
@@ -57,7 +60,7 @@ const VIEW = { ice3dp: { elev: 22, azim: 35, fill: 1.06 }, tamagotchi: { elev: 3
       <article class="proj-card" data-kinds={p.data.kinds.join(' ')} data-ph={p.data.placeholder ? '' : undefined}>
         {p.data.image
           ? <img src={`${base}/${p.data.image}`} alt="" class="proj-shot" loading="lazy" />
-          : <img src={phShots[i % phShots.length]} alt="" class="proj-shot" loading="lazy" data-ph />}
+          : <Image src={phShots[i % phShots.length]} alt="" class="proj-shot" loading="lazy" decoding="async" format="webp" widths={[400, 640, 960, 1200]} sizes={SHOT_SIZES} data-ph />}
         <h3>{p.data.title}</h3>
         <p>{p.data.blurb}</p>
         <ul class="tags">{p.data.tags.map((t) => <li class="mono">{t}</li>)}</ul>

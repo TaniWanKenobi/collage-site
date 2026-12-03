@@ -7,8 +7,13 @@ import ZoomPage from '../sections/ZoomPage.astro';
 // at: re-run scripts/collage/photo-stack-images.mjs after swapping the photos.
 import backPhoto from '../../assets/placeholder/photos/photo-stack-back.webp';
 import coverPhoto from '../../assets/placeholder/photos/photo-stack-cover.webp';
+import { getImage } from 'astro:assets';
 interface Props { mode: 'desk' | 'phone' }
 const desk = Astro.props.mode === 'desk';
+// The phone collage is a static picture (no zoom) at about width/1440 of the 1440x900 world, so the card is ~50-200
+// device px wide there: it gets a 640px copy of the cover instead of the 1600px, 290 KB one sized for the desktop zoom.
+// (A CSS background only downloads where it is rendered, so desktop never fetches this copy, nor phones the big one.)
+const coverSrc = desk ? coverPhoto.src : (await getImage({ src: coverPhoto, width: 640, format: 'webp' })).src;
 const PANEL_W = 176;
 const attrs = desk
   ? { 'data-jump': 'photos', 'data-rot': '7' }
@@ -21,7 +26,7 @@ const Tag = desk ? 'div' : 'a';
 </span>
 <div style="position: absolute; left: 0; top: 0; width: 194px; height: 153px; box-sizing: border-box; padding: 9px 9px 34px; background: var(--paper); color: var(--ink); box-shadow: -6px 6px 14px color-mix(in srgb, var(--shadow) 40%, transparent), 0 14px 30px color-mix(in srgb, var(--shadow) 55%, transparent)">
 <div class="zpanel" style="width: 176px; height: 110px; background-color: var(--surface)">
-<div data-cover={desk ? 'photos' : undefined} data-ph style={`position: absolute; inset: 0; background: url(${coverPhoto.src}) center / cover`}></div>
+<div data-cover={desk ? 'photos' : undefined} data-ph style={`position: absolute; inset: 0; background: url(${coverSrc}) center / cover`}></div>
 {desk && <ZoomPage section="photos" panelWidth={PANEL_W} />}
 </div>
 </div>

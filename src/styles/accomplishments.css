@@ -15,6 +15,14 @@
 .acc-item[data-kind="award"] .acc-dot { background: var(--surface); border-color: var(--deco); }
 .acc-item[data-current] .acc-dot { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 20%, transparent); animation: acc-pulse 2.4s ease-in-out infinite; }
 @keyframes acc-pulse { 50% { box-shadow: 0 0 0 9px color-mix(in srgb, var(--accent) 6%, transparent); } }
+/* ?core=2 (html.core2, zoom-camera.js): the same pulse on a composited ring. An animated box-shadow repaints the dot
+   every frame while the page is shown, flights included (trace: one .acc-dot geometry invalidation per frame), so each
+   zoom frame also re-rasters a tile of the page layer. The ring is the shadow's disc (border box + 2 x 5px), drawn over
+   the opaque accent dot instead of under it (accent at 20% over accent is accent), grown to the 9px disc by scale and
+   faded 20% -> 6% alpha by opacity: both interpolate linearly like the spread and colour, same easing. */
+html.core2 .acc-item[data-current] .acc-dot { box-shadow: none; animation: none; }
+html.core2 .acc-item[data-current] .acc-dot::before { content: ''; position: absolute; inset: -7px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 20%, transparent); animation: acc-pulse-ring 2.4s ease-in-out infinite; }
+@keyframes acc-pulse-ring { 50% { transform: scale(1.2857); opacity: .3; } }
 
 /* Each entry is a ticket: a stub with the date, a dashed perforation, then the body. */
 .acc-card { position: relative; display: flex; background: var(--bg); border-radius: 8px; box-shadow: 0 14px 30px color-mix(in srgb, var(--shadow) 50%, transparent); }

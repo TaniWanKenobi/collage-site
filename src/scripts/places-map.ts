@@ -22,15 +22,48 @@ export function mountPlaces() {
   prefetchLeaflet();
 }
 
-// Fetch, parse and run Leaflet while the page is idle, well before the Places page opens: imported only when the map
-// first shows, its download and evaluation landed in the middle of a scroll (a 300-800 ms hitch at that section).
+// Fetch, parse and run Leaflet (145 KB, ~110 ms to run on a slow CPU) while the page is idle, shortly before the map
+// can show: imported only when the map first shows, its download and evaluation landed in the middle of a scroll (a
+// 300-800 ms hitch at that section). It used to be prefetched 1.5 s after load for every visitor; now only once the
+// map is near: the zoom camera heading for Places or a section next to it, a pointer/focus on a Places link, or (phone
+// layout) the map within about a screen of the viewport. Lite mode and Data Saver skip the prefetch: init() imports
+// it when the map actually shows.
 let prefetched = false;
+const NEAR = ['writing', 'map', 'guestbook']; // zoom keys around Places (scripts/zoom-camera.js ORDER)
 function prefetchLeaflet() {
-  if (prefetched || !document.querySelector('[data-places-map]')) return;
+  const maps = Array.from(document.querySelectorAll<HTMLElement>('[data-places-map]'));
+  if (prefetched || !maps.length) return;
   prefetched = true;
-  const idle = (fn: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(fn, { timeout: 4000 }) : setTimeout(fn, 1500));
-  const go = () => idle(() => { import('leaflet').catch(() => { /* init() retries the import when the map shows */ }); });
-  if (document.readyState === 'complete') setTimeout(go, 1500); else addEventListener('load', () => setTimeout(go, 1500), { once: true });
+  const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  if (document.documentElement.hasAttribute('data-lite') || conn?.saveData) return;
+  const idle = (fn: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(fn, { timeout: 2000 }) : setTimeout(fn, 300));
+  let io: IntersectionObserver | null = null, fired = false;
+  const LINK = '[data-fly="map"], a[href$="/map"], a[href$="/map/"]';
+  const onCam = (e: Event) => {
+    const c = (e as CustomEvent<{ key?: string; prog?: number; flying?: boolean }>).detail;
+    if (c && c.key && NEAR.includes(c.key) && ((c.prog ?? 0) > 0.01 || c.flying)) go();
+  };
+  const onPoint = (e: Event) => { if ((e.target as Element | null)?.closest?.(LINK)) go(); };
+  function go() {
+    if (fired) return;
+    fired = true;
+    window.removeEventListener('zoomcam', onCam);
+    document.removeEventListener('pointerover', onPoint, true);
+    document.removeEventListener('focusin', onPoint, true);
+    io?.disconnect();
+    idle(() => { import('leaflet').catch(() => { /* init() retries the import when the map shows */ }); });
+  }
+  window.addEventListener('zoomcam', onCam);
+  document.addEventListener('pointerover', onPoint, { capture: true, passive: true });
+  document.addEventListener('focusin', onPoint, true);
+  // Maps in normal page flow (phone sections): the zoom world's maps sit inside a [data-page] and are always "on screen".
+  const flow = maps.filter((el) => !el.closest('[data-page]'));
+  if (flow.length) {
+    io = new IntersectionObserver((es) => { if (es.some((x) => x.isIntersecting && x.target.getBoundingClientRect().width > 0)) go(); }, { rootMargin: '100% 0px' });
+    flow.forEach((el) => io!.observe(el));
+  }
+  // Deep link straight onto a section near Places: the camera is already there (its first "zoomcam" may have fired).
+  onCam(new CustomEvent('zoomcam', { detail: (window as unknown as { __zoomCam?: unknown }).__zoomCam }));
 }
 
 async function init(el: HTMLElement) {

@@ -8,7 +8,6 @@
 
 /* ---- shared: the filter chips and the view toggle on one bar (the toggle itself: styles/pill-bar.css) ---- */
 .proj-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; }
-.proj-note { margin: 0; font-size: 13px; color: var(--muted); }
 
 .proj .proj-card { display: flex; flex-direction: column; gap: 8px; background: transparent; color: var(--text); box-shadow: none; }
 .proj .proj-card > h3 { margin: 0; font-weight: 600; font-size: 20px; line-height: 1.1; }
@@ -19,7 +18,6 @@
 /* ---- cards ---- */
 html:not([data-proj-view="list"]) .proj { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 24px; max-width: 1180px; }
 html:not([data-proj-view="list"]) .proj > :not(.proj-grid) { grid-column: 1 / -1; }
-html:not([data-proj-view="list"]) .proj-note { margin-bottom: -8px; }
 html:not([data-proj-view="list"]) .proj-grid { display: contents; }
 html:not([data-proj-view="list"]) .proj .proj-card { padding: 0 0 20px; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; transition: border-color .15s ease; }
 html:not([data-proj-view="list"]) .proj .proj-card:is(:hover, :focus-within) { border-color: var(--deco); }
@@ -48,7 +46,6 @@ html[data-proj-view="list"] .proj .proj-card > a { justify-self: start; }
   html[data-proj-view="list"] .proj-bar { display: contents; }
   html[data-proj-view="list"] .proj > :not(.proj-bar) { grid-column: 2; }
   html[data-proj-view="list"] .proj-views { grid-column: 2; grid-row: 1; justify-self: end; margin-bottom: 12px; }
-  html[data-proj-view="list"] .proj-note { grid-column: 2; grid-row: 1; align-self: center; margin-bottom: 12px; }
   html[data-proj-view="list"] .proj-grid--models { grid-row: 2; }
   html[data-proj-view="list"] .proj-grid--sites { grid-row: 3; }
   html[data-proj-view="list"] .proj-grid + .proj-grid { margin-top: 0; }

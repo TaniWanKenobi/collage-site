@@ -12,7 +12,7 @@ import '../styles/global.css';
 // A/B review tool (temporary): tests in src/data/ab.json, styles in styles/ab.css, behaviour in scripts/ab.ts.
 import '../styles/ab.css';
 import abTests from '../data/ab.json';
-// models: the page opens on the collage with live 3D objects, so their .glb files are fetched straight away.
+// models: the page opens on the collage with live 3D objects, so their .glb files are fetched (at the load event).
 interface Props { title?: string; description?: string; models?: boolean }
 const {
   models = false,
@@ -99,15 +99,17 @@ const ogImage = new URL(`${base}og.jpg`, Astro.site);
 @font-face{font-family:'Bricolage Grotesque';font-style:normal;font-weight:400 800;font-display:fallback;src:url(${base}fonts/bricolage.woff2) format('woff2')}
 @font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:400 500;font-display:swap;src:url(${base}fonts/jbmono.woff2) format('woff2')}
 `}></style>
-  {models && ['models/ice3dp.glb', 'models/tamagotchi.glb'].map((m) => (
-    // Desktop/tablet only (phones show posters), and not with reduced motion (no live models then).
-    <link rel="preload" href={`${base}${m}`} as="fetch" crossorigin="anonymous" media="(min-width: 760px) and (prefers-reduced-motion: no-preference)">
-  ))}
   <!-- Lite mode (html[data-lite]) for devices that can't keep up: posters instead of live 3D (models-boot.js) and the
        flat background (shader-bg.ts). ?lite=1 forces it, ?lite=0 turns it off; otherwise it is on for few cores, little
        memory or Data Saver, or once this tab's zoom has measured too many late frames (zoom-camera.js sets
-       sessionStorage "lite", and switches the background off on the spot). -->
-  <script is:inline>(function () {
+       sessionStorage "lite", and switches the background off on the spot).
+       The 3D models' .glb files (~1.9 MB) are preloaded from here rather than by plain <link> tags, so only devices that
+       will draw them fetch them: desktop/tablet (phones show posters), no reduced motion, and not lite mode (models-boot.js
+       shows posters only then, so a preload was 1.9 MB downloaded for nothing on exactly the slowest devices). They are
+       requested at the load event, not in the head: the runtime that uses them starts only after load (models-boot.js),
+       and in the head they held the load event back and competed with the page's own images and fonts. models-boot.js
+       calls window.__glbPreload() itself if the runtime starts before load, so they are requested once. -->
+  <script is:inline define:vars={{ glbs: models ? ['models/ice3dp.glb', 'models/tamagotchi.glb'].map((m) => base + m) : [] }}>(function () {
     var d = document.documentElement, m = /[?&]lite=(\w+)/.exec(location.search), v = m ? m[1] : 'auto', on = false, why = '';
     if (v === '1' || v === 'on') { on = true; why = 'forced'; }
     else if (v !== '0' && v !== 'off') {
@@ -120,6 +122,18 @@ const ogImage = new URL(`${base}og.jpg`, Astro.site);
     }
     d.setAttribute('data-lite-mode', v);
     if (on) d.setAttribute('data-lite', why);
+    if (!on && glbs.length && matchMedia('(min-width: 760px) and (prefers-reduced-motion: no-preference)').matches) {
+      var sent = false, pre = window.__glbPreload = function () {
+        if (sent) return;
+        glbs.forEach(function (href) {
+          var l = document.createElement('link');
+          l.rel = 'preload'; l.as = 'fetch'; l.crossOrigin = 'anonymous'; l.href = href;
+          document.head.appendChild(l);
+        });
+        sent = true;
+      };
+      addEventListener('load', pre, { once: true });
+    }
   })();</script>
   <!-- ?ph in the URL outlines every placeholder (data-ph); see scripts/check-placeholders.mjs -->
   <script is:inline>if (/[?&]ph(=|&|$)/.test(location.search)) document.documentElement.setAttribute('data-show-ph', '');</script>
@@ -144,7 +158,13 @@ const ogImage = new URL(`${base}og.jpg`, Astro.site);
     </div>
     <button type="button" class="ab-toggle" aria-expanded="false" aria-controls="ab-panel" aria-label="A/B review (temporary tool)" title="A/B review (temporary)">A/B</button>
   </div>
-  <script>import '../scripts/ab'; import '../scripts/looks';</script>
+  <!-- The Looks picker (scripts/looks.ts) only builds its controls inside the closed A/B panel, so it loads on the first
+       hover / focus / press of the A/B pill instead of with every page. -->
+  <script>
+    import '../scripts/ab';
+    const looks = () => import('../scripts/looks');
+    document.querySelectorAll('.ab-toggle').forEach((t) => ['pointerenter', 'focus', 'pointerdown', 'click'].forEach((ev) => t.addEventListener(ev, looks, { once: true, passive: true })));
+  </script>
   <!-- ?bg=<name>|flat: shader background (scripts/shader-bg.ts); no param = ripple (for now). -->
   <script>import('../scripts/shader-bg');</script>
   <!-- ?theme=<preset|custom:HEX-HEX-HEX>: colour theme (scripts/theme.ts); no param (or one naming no theme) = THEME_DEF. -->

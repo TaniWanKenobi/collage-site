@@ -5,8 +5,9 @@
 // screen and no section page is open, at a pixel ratio that tracks the camera zoom so they stay sharp.
 // Cost control (a weak laptop GPU was spending most of every frame here):
 //  - meshes decode in meshopt's Web Workers, and each .glb is fetched only once a slot first wants to draw;
-//  - idle spin and drags draw every display frame; only a machine where a draw is really expensive skips frames
-//    (spin stays under ~40% of the main thread);
+//  - drags, hover and damping draw every display frame; the idle spin draws at 30 fps (every other frame at 60 Hz,
+//    an even cadence), woken by a timer, so there is no animation frame between spin frames and none at all once
+//    everything is settled; a machine where a draw is really expensive spins slower (under ~25% of the main thread);
 //  - while the zoom camera moves, slots keep their last frame (CSS scales it) and re-render sharp at rest,
 //    so scroll and fly-to frames carry no WebGL work and no canvas reallocations;
 //  - every shader compiles in parallel without blocking the page.
@@ -70,8 +71,20 @@ const hoverAmt = (s: Slot, t: number) => {
   return s.hovFrom + (s.hovTo - s.hovFrom) * e;
 };
 
-const MAX_PX = 1536; // largest backing-store edge per slot
-const SPIN_MS = 0; // idle spin draws every display frame (it used to be 24 fps, which read as choppy)
+const MAX_PX = +((/[?&]mbuf=(\d+)/.exec(location.search) || [])[1] || 1536); // ?mbuf=: ablation knob; largest backing-store edge per slot
+// ?core=1 (A/B): a slot that goes inactive (off screen, or under an open page) keeps its last frame and still counts as
+// drawn, so it is not redrawn the moment it shows again. Before, going inactive reset s.drawn, and every world model
+// that came back into view in the middle of a flight home (the page closing) did a full-resolution first draw plus its
+// canvas shadow passes inside a flight frame: 60-140 ms GPU bursts 400-800 ms into each zoom-out (traced). A slot that
+// has never been drawn and first shows mid-flight draws at the flight size, not full size.
+const CORE = !/[?&]core=0(&|$)/.test(location.search);
+// Ablation knobs (measurement only): ?maa=0 no MSAA on the shared buffer; ?mfly=0 the morphing model is not redrawn in flight.
+const MAA = !/[?&]maa=0/.test(location.search), MFLY = !/[?&]mfly=0/.test(location.search);
+// Idle spin: 30 fps. The slow turn (about a minute per revolution) moves well under a pixel per frame, so this reads
+// as smooth as 60; the old 24 fps read as choppy because 24 does not divide 60 (frames alternated 2 and 3 vsyncs).
+// Each spin frame is woken by a timer SPIN_LEAD ms early, so no animation frame runs in between; a frame counts as
+// due SPIN_SLACK ms early so a vsync's own jitter never skips it.
+const SPIN_MS = 1000 / 30, SPIN_LEAD = 14, SPIN_SLACK = 9;
 // No input for this long: auto-spin stops and the loop sleeps (an idle open tab costs ~0 CPU/GPU); any input wakes it.
 const SLEEP_MS = 20000;
 let lastInput = performance.now();
@@ -86,7 +99,7 @@ let renderer: WebGLRenderer | null = null;
 let loader: GLTFLoader;
 const cache = new Map<string, Promise<Object3D>>();
 const slots: Slot[] = [];
-let bufH = 1, raf = 0, camAt = 0, restTimer = 0, spunAt = 0;
+let bufH = 1, raf = 0, camAt = 0, restTimer = 0, spunAt = 0, beatTimer = 0;
 let io: IntersectionObserver;
 const now = () => performance.now();
 const camMoving = () => now() - camAt < REST_MS;
@@ -123,7 +136,7 @@ function onCam() {
 function init(): boolean {
   if (renderer) return true;
   try {
-    renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
+    renderer = new WebGLRenderer({ antialias: MAA, alpha: true, powerPreference: 'low-power' });
   } catch {
     return false;
   }
@@ -191,7 +204,9 @@ export function addSlots(els: HTMLElement[]) {
     // A drag draws at full frame rate, and keeps doing so while the damping settles. A plain click (which
     // flies the camera to the section) is not a drag and must not hold the slot at full rate.
     controls.addEventListener('start', () => { s.dragging = true; s.turned = false; });
-    controls.addEventListener('change', () => { if (s.dragging) s.turned = true; kick(); });
+    // Only a drag's own changes wake the loop: the auto-rotate fires 'change' from inside every draw (controls.update),
+    // and kicking on it asked for an animation frame between every two spin frames.
+    controls.addEventListener('change', () => { if (s.dragging) { s.turned = true; kick(); } });
     controls.addEventListener('end', () => { s.dragging = false; if (s.turned) s.userUntil = now() + 1200; kick(); });
     if (kind === 'world') {
       const hov = (to: number) => { const t = now(); s.hovFrom = hoverAmt(s, t); s.hovTo = to; s.hovAt = t; s.userUntil = Math.max(s.userUntil, t + SHADOW.ms + 50); kick(); };
@@ -329,7 +344,12 @@ function slotSize(s: Slot): [number, number] {
   return s.kind === 'world' && s.wr ? [s.wr.w, s.wr.h] : [s.el.offsetWidth, s.el.offsetHeight];
 }
 
-function kick() { if (!raf) raf = requestAnimationFrame(tick); }
+function kick() { if (beatTimer) { clearTimeout(beatTimer); beatTimer = 0; } if (!raf) raf = requestAnimationFrame(tick); }
+// The next spin frame: a timer wakes the loop just before it is due (no animation frames in between).
+function beat(at: number) {
+  if (raf || beatTimer) return;
+  beatTimer = window.setTimeout(() => { beatTimer = 0; kick(); }, Math.max(0, at - SPIN_LEAD - now()));
+}
 let sizeKey = '';
 function tick() {
   raf = 0;
@@ -338,23 +358,27 @@ function tick() {
   const c = cam(), key = c ? `${c.vw}x${c.h}` : '';
   if (key !== sizeKey) { sizeKey = key; slots.forEach((s) => { if (s.kind === 'world') s.wr = worldRect(s.el); }); }
   const t = now(), moving = camMoving(), pageMoving = t - pageAt < REST_MS;
-  // Idle spin: every visible slot redraws together, every frame unless a draw is very expensive
-  // (each slot keeps a running average of what its draw costs, which is far higher on a slow CPU).
+  // Idle spin: every visible slot redraws together, at SPIN_MS, or slower when a draw is very expensive
+  // (each slot keeps a running average of what its draw costs, which is far higher on a slow CPU):
+  // spin may use up to ~25% of the main thread (it was ~40%; on a slow CPU the spin gets fewer frames instead).
   const spinCost = slots.reduce((n, s) => n + (s.active ? s.cost : 0), 0);
-  // Only a machine where a draw is really slow drops frames: spin may use up to ~40% of the main thread.
-  const spinDue = t - spunAt >= Math.max(SPIN_MS, spinCost * 2.5 - 4);
-  let again = false;
+  const spinIv = Math.max(SPIN_MS, spinCost * 4);
+  const spinDue = t - spunAt >= spinIv - SPIN_SLACK;
+  // spin: a visible slot is turning on its own (next frame on the spin timer); soon: something needs the very next
+  // display frame (a drag or its damping, a hover easing, a first draw held back a frame).
+  let spin = false, soon = false;
   const todo: [Slot, number, number, number][] = [];
   let firsts = 0; // a slot's first draw uploads its meshes: at most one per frame
   for (const s of slots) {
     const scale = view(s);
     if (scale > 0 && !s.requested) request(s);
     s.active = s.ready && scale > 0;
-    if (!s.active) { s.drawn = 0; continue; }
+    if (!s.active) { if (!CORE) s.drawn = 0; continue; }
     const user = s.dragging || (t < s.userUntil && !moving);
     // Asleep (no input for SLEEP_MS): keep the last frame and stop the loop.
     if (s.drawn && !user && !s.repaint && t - lastInput > SLEEP_MS) continue;
-    again = true; // auto-rotate keeps visible slots moving
+    spin = true; // auto-rotate / sway keep visible slots moving
+    if (user) soon = true;
     // Camera in motion (scroll or fly-to): no WebGL work at all, the slot keeps its last frame and CSS scales it.
     // On a weak integrated GPU the spin was what made scrolling stutter. Exceptions: a drag, and the model the
     // zoom is heading into when it morphs to face the camera (data-morph), which must turn with the zoom.
@@ -362,6 +386,7 @@ function tick() {
     if ((moving || (s.kind !== 'world' && pageMoving)) && s.drawn && !s.dragging && !morph) continue;
     // The morphing model, while the camera moves, draws only in the camera's frame (onCam), and always does there.
     if (morph && moving && !syncing && s.drawn && !s.dragging) continue;
+    if (!MFLY && morph && moving && s.drawn) continue;
     const forced = morph && syncing;
     // Camera in motion: the models keep spinning, but at their current canvas size (CSS scales it), so a zoom
     // never reallocates canvases mid-flight. They pick up the sharp size for the new zoom once the camera rests.
@@ -369,13 +394,13 @@ function tick() {
     if (!forced && s.drawn && !s.repaint && (user ? t - s.drawn < Math.min(s.cost * 1.5, 100) - 2 : !spinDue)) continue;
     const [cw, ch] = slotSize(s);
     if (!cw || !ch) continue;
-    if (!s.drawn && !s.el.classList.contains('is-live') && firsts++) continue;
+    if (!s.drawn && !s.el.classList.contains('is-live') && firsts++) { soon = true; continue; }
     // Device pixels per CSS pixel, stepped to 0.25 so a camera flight does not resize the canvas every frame.
     const k = Math.min(MAX_PX / Math.max(cw, ch), Math.max(1, Math.round((window.devicePixelRatio || 1) * scale * 4) / 4));
     // In flight: half resolution (motion hides it; it halves the GPU's fill and upload work). The size follows the
     // zoom in coarse steps (x1.4), so a zoom into the model resizes the canvas a handful of times instead of
     // stretching its take-off pixels up to full screen, and never resizes it every frame.
-    const fly = moving && s.drawn > 0;
+    const fly = moving && (CORE || s.drawn > 0);
     if (fly) {
       const fw = Math.min(FLY_MAX, Math.max(64, Math.round(cw * k / 2)));
       // Capped at FLY_MAX px wide, so the pixels drawn per frame in flight stay bounded on any machine.
@@ -438,5 +463,8 @@ function tick() {
     const d = now() - t0;
     s.cost = s.cost ? s.cost * 0.8 + Math.min(d, 100) * 0.2 : Math.min(d, 20); // first draws upload meshes: not typical
   }
-  if (again) kick();
+  // Camera in motion: its own "zoomcam" events and the rest timer drive the loop, so nothing is scheduled for it here.
+  if (soon && !(moving && !slots.some((s) => s.active && s.dragging))) kick();
+  // A section page scrolling holds the spin (see pageAt): the next spin frame waits until it rests.
+  else if (spin) beat(moving ? camAt + REST_MS + 10 : Math.max(spunAt + spinIv, pageMoving ? pageAt + REST_MS + 10 : 0));
 }

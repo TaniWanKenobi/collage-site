@@ -28,19 +28,44 @@ var ss = function (t) { return t * t * (3 - 2 * t); };
 var seg = function (op, a, b) { return ss(clamp((op - a) / (b - a), 0, 1)); };
 var r2 = function (n) { return Math.round(n * 100) / 100; };
 var PI = Math.PI;
+// ?txlite=1 (opt-in, read once): cheaper GPU variants of two builders, at a small cost in looks. timeline: each door
+// is its own half-width box (no clip-path mask; the seam between them renders a little darker). contact: the
+// envelope flap is drawn with two skewed boxes in a plain overflow clip (no SVG, no clip-path masks).
+var LITE = typeof location !== 'undefined' && /[?&]txlite=1(&|$)/.test(location.search);
+// ?core=2: the contact envelope's flap without a 3D rendering context (see envelope draw).
+var CORE2 = typeof location !== 'undefined' && !/[?&]core=[01](&|$)/.test(location.search);
 
 // Inline-style writes, skipped when unchanged; every element written is remembered so reset() can undo it.
+// Writes are buffered for the frame and flush() applies only each property's last value, and only if it differs from
+// what is on the element: objectTx sets the page's base clip and then a builder sets its own, and writing both every
+// frame (two different calc() clip-paths) made Chrome repaint the whole page layer each frame even though the final
+// clip never changed (writing: 16 repaints of .zs over a short scroll, 1 with a single write).
 function Styler() {
-  var touched = [];
+  var touched = [], dirty = [];
   function set(el, prop, val) {
     if (!el) return;
-    var c = el.__txo;
-    if (!c) { c = el.__txo = {}; touched.push(el); }
-    if (c[prop] === val) return;
-    c[prop] = val;
-    if (prop.charAt(0) === '-') el.style.setProperty(prop, val); else el.style[prop] = val;
+    if (!el.__txo) { el.__txo = {}; touched.push(el); }
+    var p = el.__txp;
+    if (!p) { p = el.__txp = {}; dirty.push(el); }
+    p[prop] = val;
+  }
+  function flush() {
+    dirty.forEach(function (el) {
+      var p = el.__txp, c = el.__txo;
+      el.__txp = null;
+      if (!p || !c) return;
+      Object.keys(p).forEach(function (prop) {
+        var val = p[prop];
+        if (c[prop] === val) return;
+        c[prop] = val;
+        if (prop.charAt(0) === '-') el.style.setProperty(prop, val); else el.style[prop] = val;
+      });
+    });
+    dirty = [];
   }
   function reset() {
+    dirty.forEach(function (el) { el.__txp = null; });
+    dirty = [];
     touched.forEach(function (el) {
       var c = el.__txo;
       if (c) Object.keys(c).forEach(function (p) { if (p.charAt(0) === '-') el.style.removeProperty(p); else el.style[p] = ''; });
@@ -48,7 +73,7 @@ function Styler() {
     });
     touched = [];
   }
-  return { set: set, reset: reset };
+  return { set: set, flush: flush, reset: reset };
 }
 
 function div(cls, parent, before) {
@@ -57,6 +82,18 @@ function div(cls, parent, before) {
   d.setAttribute('aria-hidden', 'true');
   if (parent) parent.insertBefore(d, before || null);
   return d;
+}
+
+// ?core=2 tried and dropped: the Map sheet's shadow (.tx-foot, 0 30px 80px + 0 8px 20px, on a box resized each frame)
+// costs Map ~10-25 dropped frames vs fade. Replacing it with a pre-drawn bitmap (9-slice, then 4 moved quarter layers)
+// measured no better than the CSS shadow in 3-round pairs, and the quarter seams showed, so it stays CSS.
+
+// ?core=2: a static copy drawn flat. Leaflet places its panes and tiles with translate3d (each its own layer); in a
+// copy on a turning 3D face those are a stack of extra layers. 2D translates draw the same pixels in the face itself.
+function flat2d(root) {
+  Array.prototype.forEach.call(root.querySelectorAll('[style*="translate3d"]'), function (n) {
+    n.style.transform = n.style.transform.replace(/translate3d\(([^,]+),([^,]+),[^)]+\)/g, 'translate($1,$2)');
+  });
 }
 
 // A static copy of something, made inert: no ids (no duplicates), no focus, canvases copied pixel for pixel.
@@ -222,27 +259,30 @@ function tama(x) {
     // The ink and the grid cover the sheet (x.Hs: the panel, opening out to a taller screen only at the very end),
     // exactly what the page shows through its clip; the screen's full height hung out of the panel.
     var Hs = x.Hs || H, sw = seg(op, 0.14, 0.62), y = sw * Hs;
-    S.set(lcd, 'display', 'block'); S.set(lcd, 'width', W + 'px'); S.set(lcd, 'height', r2(Hs) + 'px');
+    // (Each layer is dropped once it no longer shows: the ink once the refresh line has passed, the grid once faded.)
+    S.set(lcd, 'display', sw < 1 ? 'block' : 'none'); S.set(lcd, 'width', W + 'px'); S.set(lcd, 'height', r2(Hs) + 'px');
     S.set(lcd, 'clipPath', sw > 0 ? 'inset(' + r2(y) + 'px 0 0 0)' : '');
     S.set(scan, 'display', sw > 0 && sw < 1 ? 'block' : 'none');
     S.set(scan, 'top', '0px'); S.set(scan, 'translate', '0 ' + r2(y - 0.01 * H) + 'px');
     S.set(scan, 'height', r2(0.02 * H) + 'px'); S.set(scan, 'width', W + 'px');
     // Pixel grid: the OLED's 96 columns at first, refining to fine pixels, then gone.
     var cs = 3 + (W / 96 - 3) * (1 - seg(op, 0.4, 0.95));
-    S.set(grid, 'display', 'block'); S.set(grid, 'width', W + 'px'); S.set(grid, 'height', r2(Hs) + 'px');
+    var ga = r2(1 - seg(op, 0.7, 0.97));
+    S.set(grid, 'display', ga > 0 ? 'block' : 'none'); S.set(grid, 'width', W + 'px'); S.set(grid, 'height', r2(Hs) + 'px');
     S.set(grid, 'backgroundSize', r2(cs) + 'px ' + r2(cs) + 'px');
-    S.set(grid, 'opacity', String(r2(1 - seg(op, 0.7, 0.97))));
+    S.set(grid, 'opacity', String(ga));
   }
   // Every draw of the model (model-stage.ts draws it inside the camera's frame while it morphs, and on its own clock
   // for the sway at rest) publishes its screen: the layers follow it in that same frame.
   var mid = function () { return last && last[1] > 0 && last[1] < 1 && x.pg.classList.contains('tx-obj-on'); };
-  function onScreen(e) { if (e.detail === 'projects' && mid()) draw.apply(null, last); }
+  function redraw() { draw.apply(null, last); last[0].flush(); }
+  function onScreen(e) { if (e.detail === 'projects' && mid()) redraw(); }
   window.addEventListener('m3d:screen', onScreen);
   // The slot's hover lift eases (a CSS transition): follow it frame by frame while it runs.
   var lifting = false, anim = 0;
-  function follow() { anim = 0; if (mid()) draw.apply(null, last); if (lifting) anim = requestAnimationFrame(follow); }
+  function follow() { anim = 0; if (mid()) redraw(); if (lifting) anim = requestAnimationFrame(follow); }
   function liftOn(e) { if (e.propertyName === 'translate') { lifting = true; if (!anim) anim = requestAnimationFrame(follow); } }
-  function liftOff(e) { if (e.propertyName === 'translate') { lifting = false; if (mid()) draw.apply(null, last); } }
+  function liftOff(e) { if (e.propertyName === 'translate') { lifting = false; if (mid()) redraw(); } }
   if (slot) { slot.addEventListener('transitionrun', liftOn); slot.addEventListener('transitionend', liftOff); slot.addEventListener('transitioncancel', liftOff); }
   return {
     hide: [glass, lcd, grid, scan],
@@ -272,6 +312,17 @@ function map(x) {
   var Afp = div('tx-print', Af), Bbp = div('tx-print', Bb);
   var Ash = div('tx-shade', Af), Abh = div('tx-shade', Ab), Bsh = div('tx-shade', Bf), Bbh = div('tx-shade', Bb);
   var crease = div('tx-crease', rig);
+  // ?core=2: each shade is its own layer, so its per-frame opacity no longer repaints its face (and the full-page copy
+  // with the Leaflet map on it, ~1.1 Mpx, every frame); the crease is two 3px lines (same gradients) in a box sized to
+  // the fold instead of a full-sheet background resized (repainted, 2.3 Mpx) every frame.
+  var creaseV = null, creaseH = null;
+  if (CORE2) {
+    [Ash, Abh, Bsh, Bbh].forEach(function (d) { d.style.willChange = 'opacity'; });
+    crease.style.backgroundImage = 'none';
+    creaseH = div('tx-crease-l', crease); creaseV = div('tx-crease-l', crease);
+    creaseH.style.cssText = 'position:absolute;display:block;left:0;top:0;width:0;height:3px;background:linear-gradient(rgba(0,0,0,.28), rgba(255,255,255,.08))';
+    creaseV.style.cssText = 'position:absolute;display:block;left:0;top:0;width:3px;height:0;background:linear-gradient(90deg, rgba(0,0,0,.28), rgba(255,255,255,.08))';
+  }
   // The print: the scrap's own map image (theme-images.ts recolours it per theme, so it is read when used).
   function print() {
     var img = (mc && getComputedStyle(mc).backgroundImage) || 'none';
@@ -289,7 +340,7 @@ function map(x) {
     refresh: function () {
       edgeShadow = x.cover ? getComputedStyle(x.cover).boxShadow : '';
       if (snap) snap.remove();
-      snap = inertClone(x.zs); snapBox.appendChild(snap);
+      snap = inertClone(x.zs); if (CORE2) flat2d(snap); snapBox.appendChild(snap);
       print();
       if (coverClone) { coverClone.remove(); coverClone = null; }
       if (!coverClone && x.cover) { coverClone = inertClone(x.cover); coverClone.style.left = '0'; coverClone.style.top = '0'; coverBox.appendChild(coverClone); }
@@ -341,9 +392,15 @@ function map(x) {
         S.set(Ash, 'opacity', String(r2(0.45 * shA))); S.set(Abh, 'opacity', String(r2(0.3 * shA)));
       }
       // Crease lines on the opened sheet, fading as it settles.
-      S.set(crease, 'width', W + 'px'); S.set(crease, 'height', H + 'px');
+      if (!CORE2) { S.set(crease, 'width', W + 'px'); S.set(crease, 'height', H + 'px'); }
       S.set(crease, 'opacity', String(r2(s1 * (1 - seg(op, 0.88, 1)))));
-      S.set(crease, 'backgroundSize', r2(hw * (1 + s2)) + 'px ' + r2(hh * (1 + s1)) + 'px');
+      if (CORE2) { // the box stays the sheet (its layer is not resized); only the two lines move and grow
+        var cw = r2(hw * (1 + s2)), ch = r2(hh * (1 + s1));
+        S.set(crease, 'width', W + 'px'); S.set(crease, 'height', H + 'px');
+        S.set(creaseV, 'left', r2(cw - 3) + 'px'); S.set(creaseV, 'height', ch + 'px');
+        S.set(creaseH, 'top', r2(ch - 3) + 'px'); S.set(creaseH, 'width', cw + 'px');
+      }
+      else S.set(crease, 'backgroundSize', r2(hw * (1 + s2)) + 'px ' + r2(hh * (1 + s1)) + 'px');
     },
   };
 }
@@ -494,21 +551,46 @@ function doors(x) {
       [[L, 0, -1, sx, 'inset(0 ' + r2(aw - sx) + 'px 0 0)'], [R, aw, 1, aw - sx, 'inset(0 0 0 ' + r2(sx) + 'px)']].forEach(function (D) {
         var el = D[0], ox = D[1], dir = D[2];
         var tx = (cx - ax - ox) * (1 - f) + dir * f * d, ty = (cy - ay - ah / 2) * (1 - f);
-        S.set(el, 'width', aw + 'px'); S.set(el, 'height', ah + 'px');
-        S.set(el, 'clipPath', D[4]);
-        S.set(el, 'transformOrigin', ox + 'px 50%');
+        if (LITE) {
+          // Lite: the door is only its half of the art box (left at 0 or sx), the art placed in px exactly where
+          // background-size: contain put it in the whole box; the same transform about the same panel point.
+          var nw = art.naturalWidth || aw, nh = art.naturalHeight || ah, cf = Math.min(aw / nw, ah / nh);
+          var bw = nw * cf, bh = nh * cf, left = dir < 0 ? 0 : sx, bx = r2((aw - bw) / 2 - left) + 'px ' + r2((ah - bh) / 2) + 'px';
+          var bs = r2(bw) + 'px ' + r2(bh) + 'px', sh = dir < 0 ? Ls : Rs;
+          S.set(el, 'left', r2(left) + 'px'); S.set(el, 'width', r2(D[3]) + 'px'); S.set(el, 'height', ah + 'px');
+          S.set(el, 'backgroundSize', bs); S.set(el, 'backgroundPosition', bx);
+          S.set(sh, 'maskSize', bs); S.set(sh, 'maskPosition', bx); S.set(sh, '-webkit-mask-size', bs); S.set(sh, '-webkit-mask-position', bx);
+          S.set(el, 'transformOrigin', r2(ox - left) + 'px 50%');
+        } else {
+          S.set(el, 'width', aw + 'px'); S.set(el, 'height', ah + 'px');
+          S.set(el, 'clipPath', D[4]);
+          S.set(el, 'transformOrigin', ox + 'px 50%');
+        }
         S.set(el, 'transform', 'translate(' + r2(tx) + 'px, ' + r2(ty) + 'px) scale(' + (+f.toPrecision(8)) + ') perspective(' + r2(P) + 'px) rotateY(' + r2(dir * th) + 'deg)');
       });
       // Inner-edge shade: darkest along the seam, on the art's own pixels (masked), deepening as the halves swing.
       var sp = r2(DOOR.split * 100);
-      S.set(Ls, 'background', 'linear-gradient(90deg, transparent ' + r2(sp - 14) + '%, rgba(0,0,0,.55) ' + sp + '%, transparent ' + sp + '%)');
-      S.set(Rs, 'background', 'linear-gradient(90deg, transparent ' + sp + '%, rgba(0,0,0,.55) ' + sp + '%, transparent ' + r2(sp + 14) + '%)');
+      if (LITE) { // the same ramps in px, each in its own half box
+        S.set(Ls, 'backgroundImage', 'linear-gradient(90deg, transparent ' + r2(sx - 0.14 * aw) + 'px, rgba(0,0,0,.55) ' + r2(sx) + 'px)');
+        S.set(Rs, 'backgroundImage', 'linear-gradient(90deg, rgba(0,0,0,.55) 0px, transparent ' + r2(0.14 * aw) + 'px)');
+      } else if (CORE2) {
+        // ?core=2: the same ramps as 2-stop gradients sized to their span. 3-4 stops that don't reach 0% and 100% get
+        // implicit end stops, so the GPU needs its 8-stop gradient program, which nothing else draws: compiling it cost
+        // 0.5-0.8 s in the middle of the first flight to this section (trace: CompileShaderFXC, LinearGradient8).
+        var g14 = r2(0.14 * aw) + 'px 100% no-repeat';
+        S.set(Ls, 'background', 'linear-gradient(90deg, transparent, rgba(0,0,0,.55)) ' + r2((sp - 14) / 100 * aw) + 'px 0 / ' + g14);
+        S.set(Rs, 'background', 'linear-gradient(90deg, rgba(0,0,0,.55), transparent) ' + r2(sp / 100 * aw) + 'px 0 / ' + g14);
+      } else {
+        S.set(Ls, 'background', 'linear-gradient(90deg, transparent ' + r2(sp - 14) + '%, rgba(0,0,0,.55) ' + sp + '%, transparent ' + sp + '%)');
+        S.set(Rs, 'background', 'linear-gradient(90deg, transparent ' + sp + '%, rgba(0,0,0,.55) ' + sp + '%, transparent ' + r2(sp + 14) + '%)');
+      }
       S.set(Ls, 'opacity', String(r2(Math.max(seamA * 0.35, Math.sin(rad) * 2.2)))); S.set(Rs, 'opacity', String(r2(Math.max(seamA * 0.35, Math.sin(rad) * 2.2))));
       // The hairline seam (about 1.5 screen px wide), only before the halves part.
       var hw = 0.75 / Math.max(1e-6, f * cs) / aw * 100;
       S.set(seam, 'width', aw + 'px'); S.set(seam, 'height', ah + 'px');
       S.set(seam, 'display', o > 0.02 ? 'none' : 'block');
-      S.set(seam, 'background', 'linear-gradient(90deg, transparent ' + r2(sp - hw) + '%, rgba(0,0,0,.85) ' + r2(sp - hw) + '%, rgba(0,0,0,.85) ' + r2(sp + hw) + '%, transparent ' + r2(sp + hw) + '%)');
+      if (CORE2 && !LITE) S.set(seam, 'background', 'linear-gradient(rgba(0,0,0,.85), rgba(0,0,0,.85)) ' + r2((sp - hw) / 100 * aw) + 'px 0 / ' + r2(2 * hw / 100 * aw) + 'px 100% no-repeat');
+      else S.set(seam, 'background', 'linear-gradient(90deg, transparent ' + r2(sp - hw) + '%, rgba(0,0,0,.85) ' + r2(sp - hw) + '%, rgba(0,0,0,.85) ' + r2(sp + hw) + '%, transparent ' + r2(sp + hw) + '%)');
       S.set(seam, 'opacity', String(r2(seamA)));
       // The page shows only between the halves' inner edges (where they are on the panel) and, at first, no higher or
       // lower than the trophy on them (scaled with them); as they go it opens out to the whole sheet, growing with
@@ -558,7 +640,7 @@ function photos(x) {
     hideCover: true,
     refresh: function () { meas = null; },
     draw: function (S, op, W, H, k) {
-      if (!meas) measure();
+      if (!meas) { S.flush(); measure(); } // (measured with this frame's writes so far applied, as before)
       S.set(rig, 'display', 'block');
       S.set(rig, 'width', W + 'px'); S.set(rig, 'height', H + 'px');
       if (!meas) return;
@@ -637,11 +719,19 @@ function note(x) {
       // The flap: the cut-off part mirrored in the fold line x + y = d, i.e. (x, y) -> (d - y, d - x).
       var fl = cut.map(function (q) { return [d - q[1], d - q[0]]; });
       S.set(flap, 'display', fl.length > 2 ? 'block' : 'none');
-      S.set(flap, 'left', -H + 'px'); S.set(flap, 'top', -W + 'px');
-      S.set(flap, 'width', (2 * W + H) + 'px'); S.set(flap, 'height', (2 * H + W) + 'px');
-      S.set(flap, 'clipPath', poly(fl, H, W));
+      // Box origin (ox, oy) in sheet coords. ?core=2: the flap box is just the folded polygon's bounds (the default box is
+      // (2W+H)x(2H+W), ~9x the page, a huge clipped layer every frame); clip and gradient are shifted by the same origin.
+      var ox = -H, oy = -W, bw = 2 * W + H, bh = 2 * H + W;
+      if (CORE2 && fl.length > 2) {
+        var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        fl.forEach(function (q) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); });
+        ox = Math.floor(x0); oy = Math.floor(y0); bw = Math.ceil(x1) - ox; bh = Math.ceil(y1) - oy;
+      }
+      S.set(flap, 'left', ox + 'px'); S.set(flap, 'top', oy + 'px');
+      S.set(flap, 'width', bw + 'px'); S.set(flap, 'height', bh + 'px');
+      S.set(flap, 'clipPath', poly(fl, -ox, -oy));
       // Shading runs across the fold: darkest along it, lighter toward the flap's tip.
-      var c = (d + H + W) / Math.SQRT2, span = Math.max(40, Math.min(W, H) * 0.5);
+      var c = (d - ox - oy) / Math.SQRT2, span = Math.max(40, Math.min(W, H) * 0.5);
       S.set(flap, 'backgroundImage', 'linear-gradient(135deg, transparent ' + r2(c - span) + 'px, rgba(255,255,255,.25) ' + r2(c - span * 0.25) + 'px, rgba(0,0,0,.22) ' + r2(c) + 'px, transparent ' + r2(c + 1) + 'px)');
     },
   };
@@ -721,7 +811,7 @@ function signNote(x) {
     refresh: measure,
     destroy: function () { card.remove(); },
     draw: function (S, op, W, H, k) {
-      if (!R || mw !== x.pw) measure();
+      if (!R || mw !== x.pw) { S.flush(); measure(); }
       var pw = x.pw, ph = x.ph, ext = F ? F.dy + F.h : 0, Hp = (ph + ext) / k;
       // 1. Signing: the strokes in order, each revealed (dashoffset 1 -> 0 on a unit pathLength) over its own time.
       // Linear in op, so a recorded doodle replays at its real relative speed.
@@ -786,6 +876,10 @@ function poly(s, pts, fill, stroke) {
   s.appendChild(p);
   return p;
 }
+// Envelope pacing (the user found it rushed): op runs over z of the scroll zoom / fin of a click flight, a click
+// flight lasts at least `flight` ms, and auto-scroll runs at `pace` while it plays. Default pages: z [0.3, 0.985],
+// fin [0.3, 1], 780 ms.
+var ENV = { z: [0.25, 0.985], fin: [0.15, 1], flight: 1250, pace: 0.75 };
 function envelope(x) {
   // No stacking context of its own (tx-rig-flat): its layers interleave with the letter (.zs, z-index 2).
   var rig = div('tx-rig tx-rig-flat', x.pg);
@@ -798,24 +892,56 @@ function envelope(x) {
   pocket.appendChild(lines);
   // The flap, hinged on the top edge: its outside carries the stamp's words, its inside is in shadow.
   var flap = div('tx-hinge tx-hx', rig), ff = div('tx-face', flap), fb = div('tx-face tx-flapin', flap);
-  var ffs = svg(ff, ''), fbs = svg(fb, '');
-  var FLAP = '0,0 100,0 100,68 50,92 0,68';
-  poly(ffs, FLAP, 'var(--bg)', 'var(--accent)');
-  poly(fbs, FLAP, 'color-mix(in srgb, var(--bg) 70%, #000)', 'var(--accent)');
-  var words = div('tx-coverbox', ff), clone = null;
-  var fsh = div('tx-shade', ff);
-  ff.style.clipPath = fb.style.clipPath = 'polygon(0 0, 100% 0, 100% 68%, 50% 92%, 0 68%)';
+  var ffs, fsh, words, clone = null, halves = [];
+  if (LITE) {
+    // Lite: each face is the flap's two halves, each a box skewed so its bottom edge runs from the side (68%) to the
+    // tip (92%), clipped at the top by the face's own overflow (a plain rect clip, not a mask). The outline is the
+    // halves' borders plus a 1 px top line; the outside's shade is two more halves over the words.
+    var half = function (face, cls, side) { var h = div('tx-fhalf ' + cls + ' tx-fh-' + side, face); halves.push(h); return h; };
+    ffs = [half(ff, 'tx-ffill', 'l'), half(ff, 'tx-ffill', 'r'), div('tx-ftop', ff)];
+    half(fb, 'tx-fbfill', 'l'); half(fb, 'tx-fbfill', 'r'); div('tx-ftop', fb);
+    words = div('tx-coverbox', ff);
+    fsh = [half(ff, 'tx-fshade', 'l'), half(ff, 'tx-fshade', 'r')];
+  } else {
+    ffs = svg(ff, ''); var fbs = svg(fb, '');
+    var FLAP = '0,0 100,0 100,68 50,92 0,68';
+    poly(ffs, FLAP, 'var(--bg)', 'var(--accent)');
+    poly(fbs, FLAP, 'color-mix(in srgb, var(--bg) 70%, #000)', 'var(--accent)');
+    words = div('tx-coverbox', ff);
+    if (CORE2) {
+      // ?core=2: no clip-path on the faces. A clip-path on these composited, 3D-turned faces gave each one a mask
+      // layer the size of its projected box (two 2804x1996 layers in a trace), composited every frame. The faces'
+      // fill and outline are already the SVG polygon; the stamp words sit well inside it; the shade (the one
+      // full-face layer the clip trimmed) is drawn as the same polygon with the same gradient, in its own SVG.
+      fsh = svg(ff, '');
+      var gr = document.createElementNS(NS, 'linearGradient');
+      gr.setAttribute('id', 'tx-flap-shade'); gr.setAttribute('x1', '0'); gr.setAttribute('y1', '0'); gr.setAttribute('x2', '1'); gr.setAttribute('y2', '0');
+      [['0', '.55'], ['1', '.15']].forEach(function (st) { var e = document.createElementNS(NS, 'stop'); e.setAttribute('offset', st[0]); e.setAttribute('stop-color', '#000'); e.setAttribute('stop-opacity', st[1]); gr.appendChild(e); });
+      var defs = document.createElementNS(NS, 'defs'); defs.appendChild(gr); fsh.appendChild(defs);
+      poly(fsh, FLAP, 'url(#tx-flap-shade)', '');
+      fsh.style.opacity = '0';
+    } else {
+      fsh = div('tx-shade', ff);
+      ff.style.clipPath = fb.style.clipPath = 'polygon(0 0, 100% 0, 100% 68%, 50% 92%, 0 68%)';
+    }
+  }
   return {
     hide: [rig],
     hideCover: true,
+    // Slower than the other pages: its own op window (starts earlier in the zoom / flight), a longer click flight
+    // and a slower auto-scroll while it plays (same hooks as signNote; see ENV).
+    z: ENV.z, fin: ENV.fin, flight: ENV.flight,
+    pace: function (op) { return op > 0 && op < 0.98 ? ENV.pace : 1; },
     refresh: function () {
       if (clone) clone.remove(); if (x.cover) { clone = inertClone(x.cover); clone.style.cssText = 'position:absolute;left:0;top:0;width:' + x.cover.offsetWidth + 'px;height:' + x.cover.offsetHeight + 'px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--accent-ink)'; words.appendChild(clone); }
     },
     draw: function (S, op, W, H0, k) {
       var H = x.Hs; // the sheet: exactly the panel (see objectTx)
       var P = r2(W * 1.8) + 'px';
-      var lines0 = seg(op, 0, 0.14), open = seg(op, 0.1, 0.4), rise = seg(op, 0.36, 0.66), land = seg(op, 0.62, 0.98);
-      var drop = seg(op, 0.6, 0.95);
+      // Paced so each beat reads: lines draw, the flap opens (and rests a moment open), the letter slides out, then
+      // the envelope falls away as the letter comes forward.
+      var lines0 = seg(op, 0, 0.05), open = seg(op, 0.03, 0.17), rise = seg(op, 0.2, 0.55), land = seg(op, 0.53, 0.98);
+      var drop = seg(op, 0.55, 0.97);
       S.set(rig, 'display', 'block');
       S.set(rig, 'width', W + 'px'); S.set(rig, 'height', H + 'px');
       // The envelope parts all drop away together at the end.
@@ -824,12 +950,25 @@ function envelope(x) {
       // Lines draw in over the stamp's face (the face itself stays: the flap's outside is the same colour).
       S.set(pocket, 'opacity', String(r2(lines0)));
       S.set(back, 'opacity', String(r2(lines0)));
-      S.set(ffs, 'opacity', String(r2(lines0)));
+      [].concat(ffs).forEach(function (e) { S.set(e, 'opacity', String(r2(lines0))); });
       S.set(flap, 'display', 'block');
       S.set(flap, 'transformOrigin', '50% 0');
       var a = 180 * open;
-      S.set(flap, 'transform', 'perspective(' + P + ') rotateX(' + r2(a) + 'deg)');
-      S.set(fsh, 'opacity', String(r2(0.4 * Math.sin(a * PI / 180))));
+      if (CORE2) {
+        // ?core=2: same pixels without the hinge's preserve-3d context. Measured (contact flown 3x): that context
+        // (two page-sized faces, each clipped, sorted in 3D) made the GPU composite two 2804x1996 surfaces per frame;
+        // the flap cost ~85% of the contact transition (frames: obj 267/226 dropped, flap hidden 166/161, fade 148/148)
+        // with no extra raster. Here only the face that shows is drawn, each carrying the whole transform itself:
+        // front = the hinge's rotation; back = the same, then its own flip about its centre (CSS rotateX(180deg) at
+        // 50% 50%), written about the face's top edge as translateY(H/2) rotateX(180deg) translateY(-H/2).
+        var tf = 'perspective(' + P + ') rotateX(' + r2(a) + 'deg)', hh = r2(H / 2) + 'px';
+        S.set(flap, 'transformStyle', 'flat'); S.set(flap, 'transform', 'none');
+        S.set(ff, 'transformOrigin', '50% 0'); S.set(ff, 'transform', tf); S.set(ff, 'display', a < 90 ? 'block' : 'none');
+        S.set(fb, 'transformOrigin', '50% 0'); S.set(fb, 'transform', tf + ' translateY(' + hh + ') rotateX(180deg) translateY(-' + hh + ')');
+        S.set(fb, 'display', a < 90 ? 'none' : 'block');
+      } else S.set(flap, 'transform', 'perspective(' + P + ') rotateX(' + r2(a) + 'deg)');
+      [].concat(fsh).forEach(function (e) { S.set(e, 'opacity', String(r2(0.4 * Math.sin(a * PI / 180)))); });
+      if (LITE) { var sk = r2(Math.atan(0.48 * H / W) * 180 / PI); halves.forEach(function (e) { S.set(e, 'transform', 'skewY(' + (/tx-fh-l/.test(e.className) ? sk : -sk) + 'deg)'); }); }
       S.set(words, 'transform', 'scale(' + r2(1 / k * 1000) / 1000 + ')');
       // Once open, the flap's inside lies behind the letter.
       S.set(flap, 'zIndex', a > 90 ? '1' : '4');
@@ -839,7 +978,8 @@ function envelope(x) {
       S.set(x.zs, 'zIndex', '2');
       S.set(x.zs, 'transformOrigin', '50% 0');
       S.set(x.zs, 'transform', 'translate(0, ' + r2(y + (1 - sc) * 0.5 * H * (1 - land)) + 'px) scale(' + r2(sc * 1000) / 1000 + ')');
-      S.set(x.zs, 'boxShadow', rise > 0 ? '0 20px 60px rgba(0,0,0,' + r2(0.45 * rise * (1 - land)) + ')' : '');
+      // (No box-shadow on the letter: .zs is clipped to (0,0)-(W,Hs) inside its own box, which is at least that big,
+      // so a shadow there was always clipped away; it only made the page repaint every frame.)
       S.set(x.zs, 'visibility', open > 0.3 ? '' : 'hidden');
     },
   };
@@ -898,6 +1038,7 @@ export function objectTx(key, pg, cover) {
       S.set(x.zs, 'minHeight', x.Hs > H ? r2(x.Hs) + 'px' : '');
       S.set(x.zs, 'clipPath', clipRect(0, 0, W, x.Hs));
       b.draw(S, op, W, H, k, cs);
+      S.flush();
     },
     destroy: function () {
       if (b.destroy) b.destroy();

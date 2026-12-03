@@ -53,7 +53,15 @@ const first = KINDS[0];
       // Filter Projects to the word on screen, then the zoom camera's own data-fly handler flies there.
       a.addEventListener('click', () => window.dispatchEvent(new CustomEvent('proj-kind', { detail: new URL(a.href).searchParams.get('kind') ?? 'makes' })));
     });
-    if (!reduce) setInterval(() => { if (held || document.hidden) return; i = (i + 1) % kinds.length; paint(true); }, 2600);
+    // The word rotates only while a line is on screen (not scrolled away, not under an open section page):
+    // off screen each swap still restyled and repainted the line for nothing.
+    const shown = new Set<Element>(lines);
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) shown.add(e.target); else shown.delete(e.target); }));
+      lines.forEach((a) => io.observe(a));
+    }
+    const open = () => !!(window as unknown as { __zoomCam?: { open?: boolean } }).__zoomCam?.open;
+    if (!reduce) setInterval(() => { if (held || document.hidden || !shown.size || open()) return; i = (i + 1) % kinds.length; paint(true); }, 2600);
   }
 </script>
 

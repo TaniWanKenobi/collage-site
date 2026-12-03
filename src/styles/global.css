@@ -126,6 +126,9 @@ a.zp { display: block; color: inherit; text-decoration: none; }
 /* Section page inside a card: laid out at the real viewport size by the camera (zoom-camera.js geom), scrolls once landed. */
 .zpage { position: absolute; left: 0; top: 0; width: 1440px; height: 900px; overflow: hidden; transform-origin: 0 0; background-color: var(--bg-2); opacity: 0; pointer-events: none; }
 .zpage.is-held { overflow-y: auto; overscroll-behavior-y: auto; }
+/* A page fully open at rest covers the screen: the collage under it is not painted (zoom-camera.js cover(), opt-in ?hide=1). */
+#zm-world.zm-covered { visibility: hidden; }
+#zm-world.zm-covered .zpage.is-held { visibility: visible; }
 /* While a landed page scrolls (zoom-camera.js adds .zm-scrolling, dropped 150 ms after its last scroll event), its
    content takes no pointer. Otherwise the hover target under a still cursor changes every frame as the content slides
    past it: a style recalc, a layout and a repaint per frame (Accomplishments wheel test: layout 130-150 -> 11-29 ms,
