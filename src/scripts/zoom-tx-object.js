@@ -96,6 +96,58 @@ function flat2d(root) {
   });
 }
 
+// The Places map's tiles baked flat for the flight. Live, the map is ~12-24 tile images under a filter chain
+// (.leaflet-tile-pane), re-rastered at each new camera scale on the folding panel (and the real page's half). Baked:
+// one canvas under Leaflet's map pane (z 399 < 400) with the same pixels (bg, same filter string), drawn once; pins
+// and the colour-blend layer (::after, which also tints the pins) stay live above it. Returns null (stay live) unless
+// every tile is loaded and fully faded in.
+function bakeMap(m) {
+  var pane = m && m.querySelector('.leaflet-tile-pane');
+  if (!pane) return null;
+  var tiles = Array.prototype.slice.call(pane.querySelectorAll('img.leaflet-tile'));
+  if (!tiles.length || tiles.some(function (t) { return !t.complete || !t.naturalWidth || getComputedStyle(t).opacity !== '1'; })) return null;
+  var w = m.clientWidth, h = m.clientHeight, R = Math.max(1, window.devicePixelRatio || 1);
+  if (!w || !h) return null;
+  var cv = document.createElement('canvas');
+  cv.width = Math.round(w * R); cv.height = Math.round(h * R);
+  var ctx = cv.getContext("2d"), cs = getComputedStyle(m);
+  ctx.fillStyle = cs.backgroundColor; ctx.fillRect(0, 0, cv.width, cv.height);
+  var f = getComputedStyle(pane).filter;
+  ctx.filter = f && f !== 'none' ? f : 'none';
+  // Paint order: tile containers by z-index (Leaflet keeps the old zoom level's under the current one).
+  var conts = Array.prototype.slice.call(pane.querySelectorAll('.leaflet-tile-container'));
+  conts.sort(function (a, b) { return (parseInt(getComputedStyle(a).zIndex, 10) || 0) - (parseInt(getComputedStyle(b).zIndex, 10) || 0); });
+  conts.forEach(function (c) {
+    Array.prototype.forEach.call(c.querySelectorAll('img.leaflet-tile'), function (t) {
+      var M = new DOMMatrix(), n = t;
+      while (n && n !== m) {
+        var tr = getComputedStyle(n).transform;
+        var o = new DOMMatrix().translate(n.offsetLeft, n.offsetTop);
+        if (tr && tr !== 'none') { var org = getComputedStyle(n).transformOrigin.split(' ').map(parseFloat); o = o.translate(org[0], org[1]).multiply(new DOMMatrix(tr)).translate(-org[0], -org[1]); }
+        M = o.multiply(M); n = n.offsetParent === m || n.parentElement === m ? m : n.parentElement;
+      }
+      ctx.setTransform(new DOMMatrix().scale(R).multiply(M));
+      ctx.drawImage(t, 0, 0, t.offsetWidth, t.offsetHeight);
+    });
+  });
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.filter = 'none';
+  cv.className = 'tx-bake'; cv.setAttribute('aria-hidden', 'true');
+  return cv;
+}
+// Put a baked copy (bk, or a copy of it) over map m: its live tiles and blend layer are hidden (.tx-baked) while it shows.
+function showBake(m, bk) {
+  if (!m || !bk) return null;
+  var c = bk;
+  if (bk.parentNode) { c = document.createElement('canvas'); c.width = bk.width; c.height = bk.height; c.className = 'tx-bake'; c.getContext('2d').drawImage(bk, 0, 0); }
+  m.appendChild(c); m.classList.add('tx-baked');
+  return c;
+}
+function hideBake(m) {
+  if (!m) return;
+  m.classList.remove('tx-baked');
+  Array.prototype.forEach.call(m.querySelectorAll(':scope > canvas.tx-bake'), function (c) { c.remove(); });
+}
+
 // A static copy of something, made inert: no ids (no duplicates), no focus, canvases copied pixel for pixel.
 export function inertClone(src) {
   var c = src.cloneNode(true);
@@ -329,6 +381,9 @@ function map(x) {
     [Afp, Bbp].forEach(function (p) { p.style.backgroundImage = 'linear-gradient(color-mix(in srgb, var(--accent) 16%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--accent) 16%, transparent) 1px, transparent 1px), ' + img; });
   }
   var coverBox = div('tx-coverbox', Ab), coverClone = null, snap = null, snapBox = div('tx-snapbox', Bf);
+  // On by default (page clone reused while unchanged + baked tiles); ?mxb=0 / ?mxr=0 turn either off.
+  var MXR = (/[?&]mxr=(\d)/.exec(location.search) || [0, '1'])[1], MXB = (/[?&]mxb=(\d)/.exec(location.search) || [0, '2'])[1], bk = null, bkSig = '', realSigB = '';
+  if (MXB === '0') MXB = '';
   return {
     hide: [rig],
     hideCover: true,
@@ -339,12 +394,29 @@ function map(x) {
     refreshAt: [0.6, 0.8],
     refresh: function () {
       edgeShadow = x.cover ? getComputedStyle(x.cover).boxShadow : '';
-      if (snap) snap.remove();
-      snap = inertClone(x.zs); if (CORE2) flat2d(snap); snapBox.appendChild(snap);
+      var real = x.zs.querySelector('[data-places-map]');
+      // Mid-flight refresh (op .6/.8) with the bake still up and the page unchanged since it went up: nothing to do.
+      if (MXB === '2' && MXR === '1' && real && real.classList.contains('tx-baked') && x.zs.innerHTML === realSigB) { print(); return; }
+      if (MXB) hideBake(real); // the page as it really is, before it is read or cloned
+      var sig = (MXR === '1' || MXB) ? x.zs.innerHTML : '';
+      // The flat bake of the live map, made again only when the page changed.
+      if (MXB && sig !== bkSig) { bk = bakeMap(real); bkSig = bk ? sig : ''; }
+      var keep = snap && (MXR === '2' || (MXR === '1' && sig === snap.__sig));
+      if (!keep) {
+        if (snap) snap.remove();
+        snap = inertClone(x.zs); if (CORE2) flat2d(snap); snapBox.appendChild(snap);
+        snap.__sig = sig;
+        if (coverClone) { coverClone.remove(); coverClone = null; }
+        if (!coverClone && x.cover) { coverClone = inertClone(x.cover); coverClone.style.left = '0'; coverClone.style.top = '0'; coverBox.appendChild(coverClone); }
+      }
       print();
-      if (coverClone) { coverClone.remove(); coverClone = null; }
-      if (!coverClone && x.cover) { coverClone = inertClone(x.cover); coverClone.style.left = '0'; coverClone.style.top = '0'; coverBox.appendChild(coverClone); }
+      if (MXB) {
+        var sm = snap.querySelector('.places-map');
+        if (sm && bk && bkSig === sig) { if (!sm.querySelector(':scope > canvas.tx-bake')) showBake(sm, bk); if (MXB === '2') { showBake(real, bk); realSigB = x.zs.innerHTML; } }
+        else if (sm) hideBake(sm);
+      }
     },
+    rest: function () { if (MXB) hideBake(x.zs.querySelector('[data-places-map]')); },
     draw: function (S, op, W, H0, k) {
       var H = x.Hs; // the sheet: exactly the panel (see objectTx)
       var hw = W / 2, hh = H / 2, P = r2(W * 1.8) + 'px';
