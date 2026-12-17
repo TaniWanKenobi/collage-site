@@ -1,8 +1,8 @@
 # Tanishq
 
-> Personal site of Tanishq, a junior at Bayonne High School in Bayonne, NJ, and on Hack Club's HQ team (Events & Engineering; also a Virtual Event Organizer). He builds small apps, automation scripts and the occasional piece of hardware. The site is a zoomable collage: each piece opens one section.
+> Personal site of Tanishq, a junior at Bayonne High School in Bayonne, NJ, and a Program Lead at Hack Club (on its HQ team for Events & Engineering). He co-organized Fallout, which took 181 teens to Shenzhen, and was a 2026 summer intern at Hack Club HQ running Breadboard. He builds small apps, automation scripts and the occasional piece of hardware. The site is a zoomable collage: each piece opens one section.
 
-Lately most of his work is for Hack Club, like Breadboard, a program where you design a breadboard project and get the parts kit shipped to you. He has hosted 30+ Hack Club community events (AMAs, show-and-tells) and was an IRL intern at Hack Club HQ in 2026. Before that it was mostly hardware (macropads, a Tamagotchi PCB, a CoreXY printer that prints icing), and he also builds tools for himself. A lot of it started with Hack Club.
+Lately most of his work is for Hack Club, like Breadboard, a program where you design a breadboard project and get the parts kit shipped to you. He has hosted 30+ Hack Club community events (AMAs, show-and-tells) Before that it was mostly hardware (macropads, a Tamagotchi PCB, a CoreXY printer that prints icing), and he also builds tools for himself. A lot of it started with Hack Club.
 
 ## Sections
 
