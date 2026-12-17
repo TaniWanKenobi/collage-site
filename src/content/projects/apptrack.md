@@ -4,4 +4,5 @@ blurb: "A screen-time tracker for Windows 11. It sits in the tray, shows an alwa
 tags: ["Python", "Windows", "SQLite"]
 kinds: ["ships", "automates"]
 order: 2
+image: "projects/apptrack.webp"
 ---

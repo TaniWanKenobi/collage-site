@@ -4,4 +4,5 @@ blurb: "Hardware Unified Review Tool: paste a GitHub repo and it finds the hardw
 tags: ["TypeScript", "KiCad", "CAD"]
 kinds: ["ships"]
 order: 2.5
+image: "projects/hurt.webp"
 ---
