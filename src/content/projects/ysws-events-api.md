@@ -5,4 +5,5 @@ tags: ["Node.js", "Express", "Airtable"]
 kinds: ["ships"]
 order: 3
 repo: "https://github.com/hackclub/events-api"
+image: "projects/ysws-events-api.webp"
 ---

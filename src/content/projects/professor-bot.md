@@ -5,4 +5,5 @@ tags: ["Python", "Slack API"]
 kinds: ["automates"]
 order: 4
 repo: "https://github.com/TaniWanKenobi/professor-bot"
+image: "projects/professor-bot.webp"
 ---
