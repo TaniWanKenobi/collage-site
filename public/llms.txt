@@ -1,6 +1,6 @@
 # Tanishq
 
-> Personal site of Tanishq, a junior at Bayonne High School in Bayonne, NJ, and part of Hack Club. He builds small apps, automation scripts and the occasional piece of hardware. The site is a zoomable collage: each piece opens one section.
+> Personal site of Tanishq, a junior at Bayonne High School in Bayonne, NJ, and on Hack Club's HQ team (Events & Engineering; also a Virtual Event Organizer). He builds small apps, automation scripts and the occasional piece of hardware. The site is a zoomable collage: each piece opens one section.
 
 Lately most of his work is for Hack Club, like Breadboard, a program where you design a breadboard project and get the parts kit shipped to you. Before that it was mostly hardware (macropads, a Tamagotchi PCB, a CoreXY printer that prints icing), and he also builds tools for himself. A lot of it started with Hack Club.
 
@@ -21,7 +21,6 @@ Lately most of his work is for Hack Club, like Breadboard, a program where you d
 - AppTracker 1.0: a Windows 11 screen-time tracker with a tray icon, an always-on-top overlay, idle pausing, daily limits, a focus timer, check-ins and a local SQLite dashboard. Python.
 - [YSWS Programs API](https://github.com/hackclub/events-api): a public REST API for Hack Club's YSWS programs, backed by Airtable, live at events-api.hackclub.dev. Node.js, Express.
 - [Professor](https://github.com/TaniWanKenobi/professor-bot): a Slack bot that runs Hack Club mentorship logistics: signups, balanced groups, mentor assignment and private group channels. Python.
-- Inkbadge: uploader for the e-ink badge from Hack Club's Undercity hackathon, ported to Windows. Python, Arduino.
 - Announcements digest: transcribes and summarizes the daily school announcements. Python.
 - Slack notifier: a Slack bot that sends notes and scheduled reminders. Python.
 - [ICE3DP](https://github.com/TaniWanKenobi/ICE3DP): a CoreXY 3D printer that prints icing. Klipper.
