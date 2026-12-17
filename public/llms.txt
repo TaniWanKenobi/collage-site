@@ -2,7 +2,7 @@
 
 > Personal site of Tanishq, a junior at Bayonne High School in Bayonne, NJ, and on Hack Club's HQ team (Events & Engineering; also a Virtual Event Organizer). He builds small apps, automation scripts and the occasional piece of hardware. The site is a zoomable collage: each piece opens one section.
 
-Lately most of his work is for Hack Club, like Breadboard, a program where you design a breadboard project and get the parts kit shipped to you. Before that it was mostly hardware (macropads, a Tamagotchi PCB, a CoreXY printer that prints icing), and he also builds tools for himself. A lot of it started with Hack Club.
+Lately most of his work is for Hack Club, like Breadboard, a program where you design a breadboard project and get the parts kit shipped to you. He has hosted 30+ Hack Club community events (AMAs, show-and-tells) and was an IRL intern at Hack Club HQ in 2026. Before that it was mostly hardware (macropads, a Tamagotchi PCB, a CoreXY printer that prints icing), and he also builds tools for himself. A lot of it started with Hack Club.
 
 ## Sections
 
@@ -18,6 +18,7 @@ Lately most of his work is for Hack Club, like Breadboard, a program where you d
 ## Projects
 
 - [Breadboard](https://breadboard.hackclub.com): a Hack Club YSWS program: design a breadboard project, submit it, and get a free component kit. He built the original pitch site ([repo](https://github.com/TaniWanKenobi/Breadboard)) for a Hack Club internship and now builds the live site and its in-browser circuit editor. Next.js, TypeScript.
+- [HURT](https://hurt-xi.vercel.app/): Hardware Unified Review Tool, renders a GitHub repo's CAD, KiCad, EasyEDA and Gerber files in the browser for Hack Club's hardware reviewers. TypeScript.
 - AppTracker 1.0: a Windows 11 screen-time tracker with a tray icon, an always-on-top overlay, idle pausing, daily limits, a focus timer, check-ins and a local SQLite dashboard. Python.
 - [YSWS Programs API](https://github.com/hackclub/events-api): a public REST API for Hack Club's YSWS programs, backed by Airtable, live at events-api.hackclub.dev. Node.js, Express.
 - [Professor](https://github.com/TaniWanKenobi/professor-bot): a Slack bot that runs Hack Club mentorship logistics: signups, balanced groups, mentor assignment and private group channels. Python.

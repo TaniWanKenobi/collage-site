@@ -1,10 +1,10 @@
 {
-  "placeholder": true,
+  "placeholder": false,
   "heading": "",
   "paragraphs": [
-    "I'm a junior at Bayonne High School and on Hack Club's HQ team, working on events and engineering. I build small apps, automation scripts, and the occasional piece of hardware.",
-    "Lately most of it is Hack Club work, like Breadboard, a program where you design a breadboard project and get the parts kit shipped to you. Before that it was mostly hardware: macropads, a Tamagotchi on my own PCB, and a CoreXY printer that prints icing. I also build tools for myself, like a screen-time tracker, a Slack reminder bot, and a script that summarizes the morning announcements.",
-    "A lot of it started with Hack Club. Hackathons taught me to ship something by the deadline, and writing about my projects taught me to explain them."
+    "I'm a junior at Bayonne High School and on Hack Club's HQ team, working on events and engineering. I build small apps, automation scripts, and a lot of hardware.",
+    "Lately most of it is Hack Club work: Breadboard, a program I pitched for my internship where you design a breadboard project and get the parts kit shipped to you, a review tool for hardware projects, and 30+ community events I've hosted, from AMAs to show-and-tells.",
+    "Before that it was mostly hardware: macropads, an Ender 3 toolhead, a heat-set insert press, a Tamagotchi on my own PCB, and a CoreXY printer that prints icing."
   ],
   "signoff": ""
 }
