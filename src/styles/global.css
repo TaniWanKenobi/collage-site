@@ -55,6 +55,12 @@ a { color: var(--accent-ink); } a:hover { color: var(--text); }
 .mono { font-family: var(--font-mono); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 a:focus-visible, button:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+/* Skip link (layouts/Base.astro): off-screen until it has keyboard focus, then a pill in the top-left corner. */
+.skip-link { position: fixed; left: 12px; top: 12px; z-index: 1000; padding: 10px 18px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-family: var(--font-display); font-weight: 600; font-size: 16px; text-decoration: none; transform: translateY(calc(-100% - 24px)); }
+.skip-link:focus { transform: none; }
+.skip-link:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+/* a skip target that got tabindex="-1" only to take focus: no ring on the heading itself */
+[data-skip-target]:focus:not(:focus-visible) { outline: none; }
 /* The lime sticker outline and drop shadow are baked into the image (scripts/bake-photo-outline.mjs): as a CSS
    filter chain they were re-run on every repaint of the zoomed world. The image is padded 30px left/right,
    10px top and 50px bottom (CSS px) around the 228x470 photo, so it hangs out of .gr-me by that much. */
@@ -64,6 +70,13 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--accent); outlin
    swapped in that theme's copies, so the default theme's images never flash first. */
 html[data-recolour] .gr-me img, html[data-recolour] img.sticker-art, html[data-recolour] img.m3d-poster { visibility: hidden; }
 html[data-recolour] .mapcard { background-image: none !important; }
+/* The posters' baked shadows (scripts/blur-sprites.js posterShadow, ?psh=0): they fade and hide exactly as the poster
+   does (components/Model3D.astro .m3d-poster rules). */
+.m3d > .m3d-psh { transition: opacity .4s ease; }
+.m3d.is-live > .m3d-psh { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) { html[data-poster-off] .m3d:is(.m3d--world, .m3d--page):not(.is-live, .no-webgl, .is-missing) > .m3d-psh { opacity: 0; } }
+html[data-recolour] .m3d > .m3d-psh { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .m3d > .m3d-psh { transition: none; } }
 /* "Photo edge" A/B (?edge=, Looks picker; markup in components/collage/MePhoto.astro). The source photo crops his
    back with a straight vertical edge: .gr-me x=228 from y~195 to the bottom (img x=258, outline to 261, from img
    y~200; the map scrap hides it down to y~280). Coordinates below are img px (the img box is 288x530, offset
@@ -356,13 +369,16 @@ a.zp { display: block; color: inherit; text-decoration: none; }
 .places-map { min-width: 0; height: min(520px, 62vh); min-height: 320px; position: relative; background-color: var(--bg); box-shadow: 0 16px 34px color-mix(in srgb, var(--shadow) 50%, transparent), inset 0 0 0 2px var(--line); overflow: hidden; border-radius: 4px; }
 .places-fallback { margin: 0; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--muted); }
 .places-map.leaflet-container { background-color: var(--bg); font-family: 'JetBrains Mono', monospace; }
-/* OSM tiles recoloured: grey, then a hard contrast so water sinks to near-black and land sits at grape. */
-.places-map .leaflet-tile-pane { filter: grayscale(1) brightness(.48) contrast(2.6) sepia(.55) hue-rotate(212deg) saturate(1.9); }
+/* Tiles recoloured: grey, then a hard contrast so water sinks to near-black and land sits at grape. The chains were
+   tuned on OSM's greys (water ~.80, land ~.94); --mt-pre first maps the label-free GIBS land/water tiles (water .50,
+   land .29: inverted and squeezed) onto those. Light themes get water at ~.72 under land at ~.95 (--mt-light). */
+:root { --mt-pre: grayscale(1) invert(1) contrast(.39) brightness(1.603); --mt-light: brightness(.755) contrast(2.158); }
+.places-map .leaflet-tile-pane { filter: var(--mt-pre) brightness(.48) contrast(2.6) sepia(.55) hue-rotate(212deg) saturate(1.9); }
 /* Colour themes (html[data-theme], scripts/theme.ts): grey tiles (dark land and water on a dark page, light on a light
    one), tinted by a colour-blend layer of the theme surface above the tiles and below the pins. */
 html[data-theme] .places-map { isolation: isolate; }
-html[data-theme] .places-map .leaflet-tile-pane { filter: grayscale(1) brightness(.48) contrast(2.6); }
-html[data-theme-mode="light"] .places-map .leaflet-tile-pane { filter: grayscale(1) brightness(1.15) contrast(1.6); }
+html[data-theme] .places-map .leaflet-tile-pane { filter: var(--mt-pre) brightness(.48) contrast(2.6); }
+html[data-theme-mode="light"] .places-map .leaflet-tile-pane { filter: var(--mt-pre) var(--mt-light); }
 html[data-theme] .places-map::after { content: ""; position: absolute; inset: 0; z-index: 450; pointer-events: none; background: var(--surface); mix-blend-mode: color; }
 /* the collage map card's baked image is recoloured per theme in a canvas (scripts/theme-images.ts) */
 .places-map .leaflet-control-attribution.leaflet-control { background: color-mix(in srgb, var(--bg) 80%, transparent); color: var(--muted); font-size: 10px; }
@@ -380,18 +396,11 @@ html[data-theme] .places-map::after { content: ""; position: absolute; inset: 0;
 @keyframes places-ping { from { transform: scale(.6); opacity: .7; } to { transform: scale(1.9); opacity: 0; } }
 .leaflet-tooltip.places-tip { background: var(--accent); color: var(--on-accent); border: 0; border-radius: 999px; box-shadow: none; font-family: 'JetBrains Mono', monospace; font-size: 11px; padding: 4px 10px; }
 .leaflet-tooltip.places-tip::before { display: none; }
-.places-card { font-family: var(--font-display); position: relative; margin-left: 18px; width: min(420px, calc(100% - 36px)); box-sizing: border-box; padding: 16px 18px 18px; background: var(--paper); color: var(--ink); box-shadow: 0 14px 30px color-mix(in srgb, var(--shadow) 55%, transparent); transform: rotate(-1.5deg); animation: places-in .22s cubic-bezier(.3,1.4,.5,1); }
-.places-card[hidden] { display: none; }
-.places-card h3 { margin: 0 0 6px; font-size: 24px; line-height: 1.1; font-weight: 600; letter-spacing: -0.01em; }
-.places-when { margin: 0 0 4px; font-size: 11px; color: var(--ink-surface); }
-.places-note { margin: 0; font-size: 16px; line-height: 1.45; }
-.places-x { position: absolute; right: 6px; top: 4px; width: 32px; height: 32px; border: 0; background: transparent; color: var(--ink); font-size: 22px; cursor: pointer; }
-@keyframes places-in { from { opacity: 0; transform: rotate(-1.5deg) translateY(8px); } }
 .places-list { flex: 1 1 280px; min-width: 0; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .places-list button { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 4px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 18px; text-align: left; cursor: pointer; transition: color .15s, padding .18s; }
 .places-list button .mono { font-size: 13px; color: var(--muted); }
 .places-list button[aria-pressed="true"] { color: var(--accent-ink); padding-left: 12px; }
-@media (prefers-reduced-motion: reduce) { .places-pin i, .places-card, .places-list button { transition: none; animation: none; } .places-pin.is-home i::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .places-pin i, .places-list button { transition: none; animation: none; } .places-pin.is-home i::after { animation: none; } }
 /* Collage map card (MapScrap): pins over the baked OpenStreetMap image. */
 .mappin { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--deco); box-shadow: 0 0 0 2px var(--bg); }
 .mappin.is-home { width: 12px; height: 12px; margin: -6px 0 0 -6px; background: var(--accent); box-shadow: 0 0 0 2px var(--on-accent), 0 0 0 4px color-mix(in srgb, var(--accent) 35%, transparent); }

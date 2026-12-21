@@ -19,6 +19,8 @@ uniform vec3 ONYX, ONYX2, LIME, TINT, LAV;
 uniform vec2 u_ptr;
 uniform float u_pk;
 uniform vec2 u_pv;
+// Pointer clock (seconds, wraps every 1000 s): for effects that move on their own while the pointer's wake lasts.
+uniform float u_pc;
 // Screen-space offset of this pixel from the pointer, in viewport heights (independent of the camera zoom/pan).
 vec2 ptrQ(vec2 fc) { return (fc - u_ptr) / u_res.y; }
 
@@ -37,13 +39,13 @@ float quant(float x, float n) { float y = x * n, w = clamp(fwidth(y), 1e-4, 1.0)
 
 // Live variants follow the camera in the shader (zoom + pan). Baked ("static") variants are drawn once over a
 // slightly larger area (extent > 1) with no camera, and shader-bg.ts pans/zooms the resulting texture instead.
-export const main = (extent: number, camera: boolean) => /* glsl */ `
+export const main = (extent: number, camera: boolean, grain = true) => /* glsl */ `
 void main() {
   vec2 fc = gl_FragCoord.xy;
   vec2 uv = (fc - 0.5 * u_res) / u_res.y * ${extent.toFixed(3)};
   ${camera ? 'uv = uv * (1.0 - 0.12 * u_z) + u_pan;' : ''}
   vec3 c = shade(uv, fc);
-  c += (h21(fc + 0.5) - 0.5) * (2.5 / 255.0); // dither away 8-bit banding in the dark gradients
+  ${grain ? 'c += (h21(fc + 0.5) - 0.5) * (2.5 / 255.0); // dither away 8-bit banding in the dark gradients' : ''}
   o_col = vec4(c, 1.0);
 }
 `;
@@ -60,4 +62,9 @@ export interface BgVariant {
   /** Reacts to the (mouse/pen) pointer: 'wake' = a dent while it moves that springs back after it stops,
    *  'light' = a glow that stays while it is over the page. Live variants only. */
   pointer?: 'wake' | 'light';
+  /** (?bgs= styles) Canvas pixel = this many CSS px, rounded to whole device pixels, so ordered dither cells stay even.
+   *  Never more pixels than the default half resolution. */
+  cell?: number;
+  /** Skip the anti-banding grain (flat-ink styles). */
+  noGrain?: boolean;
 }

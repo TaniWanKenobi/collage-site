@@ -1,12 +1,24 @@
 ---
 // Accomplishments (section id stays "timeline" so routes and the zoom camera keep working).
 // One dated list, newest first: timeline entries, projects, awards and events. Edit src/data/timeline.json.
+// Layout: a sticky column on the left (photo + an "in view" card that follows the entry being read), then a
+// "Highlights" row of image tiles, the kind filters with a List / Tiles pill, and the entries as numbered case
+// studies (List) or a grid of tiles (Tiles). Styles: styles/accomplishments.css ("Case-study layout").
 // Filter chips filter client-side; hover styles are keyed on [data-hover-list] elsewhere.
 import { getCollection } from 'astro:content';
+import { getImage } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
 import Section from './Section.astro';
 import { url } from '../../lib/sections';
 import summary from '../../data/accomplishments-summary.json';
 import '../../styles/accomplishments.css';
+import '../../styles/pill-bar.css'; // the List / Tiles pill (scripts/pill-bar.ts), as on the Projects page
+import trophySticker from '../../assets/collage/trophy-shadow-def.webp';
+import bookSticker from '../../assets/collage/book-shadow-def.webp';
+import phDesk from '../../assets/placeholder/photos/hackathon-desk.jpg';
+import phNotebook from '../../assets/placeholder/photos/planning-notebook.jpg';
+import phCoffee from '../../assets/placeholder/photos/coffee-study.jpg';
+import phStreet from '../../assets/placeholder/photos/city-street.jpg';
 interface Props { back?: boolean }
 const items = (await getCollection('timeline')).sort((a, b) => a.data.order - b.data.order);
 const posts = new Set((await getCollection('blog')).map((p) => p.id));
@@ -14,6 +26,38 @@ for (const t of items) {
   if (t.data.post && !posts.has(t.data.post)) throw new Error(`timeline.json "${t.id}": no blog post "${t.data.post}"`);
 }
 const FILTERS = [['all', 'all'], ['timeline', 'timeline'], ['project', 'projects'], ['award', 'awards'], ['event', 'events']];
+
+// Each entry's year (a bare year, "Mon YYYY", or "Now" = the build's year); the first entry of each year is marked.
+const NOW = new Date(); // build time stands in for "Now"
+const yearOf = (w: string) => (/^now$/i.test(w) ? String(NOW.getUTCFullYear()) : w.match(/\d{4}/)?.[0] ?? w);
+const eraYear = (i: number) => yearOf(items[i].data.when);
+const eraFirst = items.map((_, i) => i === 0 || eraYear(i - 1) !== eraYear(i));
+const current = items.find((t) => t.data.current);
+
+// An image and a one-line outcome per entry. THE mapping, in one place.
+// img: an existing site asset (no generated art). stock: a sample photo from src/assets/placeholder (the Photos page's
+// Picsum set) standing in until a real one is dropped in (photos of Tanishq at the event, with the award, building
+// the thing); it keeps data-ph so the launch check counts it. fit: 'cover' for photos/renders, 'sticker' for collage
+// cutouts (shown whole on a colour field). outcome: the impressive part, worded only from that entry's own text.
+const stock = async (src: ImageMetadata) => (await getImage({ src, width: 800, format: 'webp' })).src;
+const MEDIA: Record<string, { img: string | null; alt: string; fit?: 'cover' | 'sticker'; stock?: boolean; outcome: string }> = {
+  'now': { img: url('projects/breadboard.webp'), alt: 'Breadboard, the Hack Club program site', fit: 'cover', outcome: 'An internship pitch, now a live YSWS program' },
+  'award-1': { img: trophySticker.src, alt: 'Trophy sticker', fit: 'sticker', outcome: '1st place' },
+  '11th-grade': { img: bookSticker.src, alt: 'Book sticker', fit: 'sticker', outcome: '' },
+  'event-1': { img: await stock(phDesk), alt: '', fit: 'cover', stock: true, outcome: 'Built and demoed live in 24 hours' },
+  'award-2': { img: await stock(phNotebook), alt: '', fit: 'cover', stock: true, outcome: 'Honorable mention' },
+  'project-1': { img: url('models/ice3dp.webp'), alt: 'Toon-shaded render of a 3D printer model', fit: 'cover', outcome: 'STEP files, rendered toon-style in the browser' },
+  'milestone': { img: await stock(phCoffee), alt: '', fit: 'cover', stock: true, outcome: 'First hackathon' },
+  'first-ship': { img: await stock(phStreet), alt: '', fit: 'cover', stock: true, outcome: 'First shipped project' },
+};
+const media = (id: string) => MEDIA[id] ?? { img: null, alt: '', outcome: '' };
+// Flags, all read off the data: the ongoing entry, awards, and anything whose title says it was a first.
+const flagsOf = (t: (typeof items)[number]) => [
+  ...(t.data.current ? [['now', 'Ongoing']] : []),
+  ...(t.data.kind === 'award' ? [['award', 'Award']] : []),
+  ...(/\bfirst\b/i.test(t.data.what) ? [['first', 'First']] : []),
+] as [string, string][];
+const highlights = items.filter((t) => flagsOf(t).length);
 ---
 <Section id="timeline" title="Things I've done" back={Astro.props.back}>
 <div class="acc" data-acc>
@@ -22,7 +66,50 @@ const FILTERS = [['all', 'all'], ['timeline', 'timeline'], ['project', 'projects
       <button type="button" class="mono acc-filter" data-ripple data-filter={k} aria-pressed={k === 'all' ? 'true' : 'false'}>{label}</button>
     ))}
   </div>
+  <!-- The List / Tiles pill: the Projects page's pill (Fallen's review tab bar) as a radio group; scripts/pill-bar.ts,
+       styles/pill-bar.css. Icons Lucide "layout-grid" and "list" (ISC). -->
+  <div class="tl-views pbi" role="radiogroup" aria-label="View">
+    <button type="button" class="pbi-tab" role="radio" data-view="tiles" aria-checked="false" tabindex="-1"><span class="pbi-inner"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>Tiles</span></button>
+    <button type="button" class="pbi-tab" role="radio" data-view="list" aria-checked="true" tabindex="0"><span class="pbi-inner"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h.01M3 12h.01M3 19h.01M8 5h13M8 12h13M8 19h13"/></svg>List</span></button>
+  </div>
+  <script is:inline>
+    // Before the list is parsed: the saved view (default List) goes on <html data-tl-view> (styles/accomplishments.css),
+    // so tiles never paint as a list first.
+    (function () {
+      var d = document.documentElement, s = document.currentScript, g = s && s.previousElementSibling, v = 'list';
+      try { var k = localStorage.getItem('timeline-view'); if (k === 'tiles' || k === 'list') v = k; } catch (e) {}
+      d.setAttribute('data-tl-view', v);
+      if (g) g.querySelectorAll('[data-view]').forEach(function (b) { var on = b.getAttribute('data-view') === v; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; });
+    })();
+  </script>
   <p class="sr-only" aria-live="polite" data-acc-status></p>
+  <!-- The sticky column: the photo, then the "in view" card (the entry being read; set by the script below) -->
+  <div class="tl-col">
+  <figure class="tl-me">
+    <span class="tl-me-pic"><img src={url('tanishq-grape.png')} alt="Tanishq" width="165" height="340" loading="lazy" decoding="async" draggable="false" /></span>
+    {current && <figcaption class="mono">{current.data.when}: {current.data.what}</figcaption>}
+  </figure>
+  <div class="tl-side">
+    <div class="tl-now" aria-live="off" data-now>
+      <span class="mono tl-now-k">in view</span>
+      <span class="tl-now-y" data-now-y>{eraYear(0)}</span>
+      <span class="mono tl-now-meta"><span data-now-when>{items[0]?.data.when}</span> · <span data-now-kind>{items[0]?.data.kind}</span> · <span data-now-i>1</span>/{items.length}</span>
+      <span class="tl-now-what" data-now-what>{items[0]?.data.what}</span>
+      <span class="tl-now-pic" data-now-pic aria-hidden="true"></span>
+    </div>
+  </div>
+  </div>
+  <!-- Highlights: the ongoing entry, awards and firsts as image tiles that jump to their entry -->
+  <div class="tl-hl">
+    <p class="mono tl-hl-h">Highlights</p>
+    {highlights.map((t) => { const m = media(t.id); return (
+      <button type="button" class="tl-hl-tile" data-jump={t.id} data-kind={t.data.kind}>
+        <span class="tl-hl-img" data-fit={m.fit} data-ph={m.img && !m.stock ? undefined : ''} data-stock={m.stock ? '' : undefined}>{m.img ? <img src={m.img} alt="" loading="lazy" decoding="async" draggable="false" /> : <span class="mono">photo coming</span>}</span>
+        <span class="tl-flags">{flagsOf(t).map(([f, l]) => <span class="mono tl-flag" data-flag={f}>{l}</span>)}</span>
+        <span class="tl-hl-t">{m.outcome || t.data.what}</span>
+        <span class="mono tl-hl-d">{t.data.when}</span>
+      </button>); })}
+  </div>
   <div class="acc-layout">
   <aside class="acc-summary" aria-label="Summary" data-ph={summary.placeholder ? '' : undefined}>
     <span aria-hidden="true" class="tape acc-summary-tape"></span>
@@ -31,13 +118,17 @@ const FILTERS = [['all', 'all'], ['timeline', 'timeline'], ['project', 'projects
     {summary.signoff && <p class="acc-summary-sign">{summary.signoff}</p>}
   </aside>
   <ol class="acc-list" data-hover-list>
-    {items.map((t, i) => (
-      <li class="acc-item" data-kind={t.data.kind} data-current={t.data.current ? '' : undefined} data-ph={t.data.placeholder ? '' : undefined}>
+    {items.map((t, i) => { const m = media(t.id), flags = flagsOf(t); return (
+      <li class="acc-item" data-id={t.id} data-kind={t.data.kind} data-when={t.data.when} data-year={eraYear(i)} data-era-first={eraFirst[i] ? '' : undefined} data-current={t.data.current ? '' : undefined} data-ph={t.data.placeholder ? '' : undefined}>
         <span aria-hidden="true" class="acc-dot"></span>
         <div class="acc-card">
           {t.data.current && <span aria-hidden="true" class="tape t-grey" style="top: -12px; right: 28px; width: 76px; transform: rotate(4deg)"></span>}
           <p class="mono acc-stub">{t.data.when}{t.data.current && <span class="acc-now" aria-hidden="true">★ Ongoing</span>}</p>
+          <figure class="tl-pic" data-fit={m.fit} data-ph={m.img && !m.stock ? undefined : ''} data-stock={m.stock ? '' : undefined}>
+            {m.img ? <img src={m.img} alt={m.alt} loading="lazy" decoding="async" draggable="false" /> : <span class="mono tl-pic-ph">photo coming</span>}
+          </figure>
           <div class="acc-body">
+            {(m.outcome || flags.length > 0) && <p class="tl-out">{flags.map(([f, l]) => <span class="mono tl-flag" data-flag={f}>{l}</span>)}{m.outcome && <b>{m.outcome}</b>}</p>}
             <span class={`mono acc-kind acc-kind--${t.data.kind}`}>{t.data.kind}</span>
             <h3 class="acc-what">
               {t.data.post ? <a href={url(`blog/${t.data.post}/`)}>{t.data.what}</a> : t.data.what}
@@ -47,8 +138,7 @@ const FILTERS = [['all', 'all'], ['timeline', 'timeline'], ['project', 'projects
             {t.data.note && <p class="acc-note">{t.data.note}</p>}
           </div>
         </div>
-      </li>
-    ))}
+      </li>); })}
   </ol>
   </div>
   <p class="mono acc-empty" data-acc-empty hidden>Nothing here yet.</p>
@@ -58,12 +148,13 @@ const FILTERS = [['all', 'all'], ['timeline', 'timeline'], ['project', 'projects
 <script>
   import { mountRipple } from '../../scripts/ripple';
   mountRipple();
-  // Filter chips. The section can be in the DOM twice (zoom world + phone layout), so mount every instance once.
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  // The section can be in the DOM twice (zoom world + phone layout), so mount every instance once.
   document.querySelectorAll<HTMLElement>('[data-acc]').forEach((root) => {
     if (root.dataset.accReady) return;
     root.dataset.accReady = '1';
     const buttons = root.querySelectorAll<HTMLButtonElement>('[data-filter]');
-    const rows = root.querySelectorAll<HTMLElement>('.acc-item');
+    const rows = [...root.querySelectorAll<HTMLElement>('.acc-item')];
     const status = root.querySelector<HTMLElement>('[data-acc-status]');
     const empty = root.querySelector<HTMLElement>('[data-acc-empty]');
     buttons.forEach((b) => b.addEventListener('click', () => {
@@ -74,5 +165,150 @@ const FILTERS = [['all', 'all'], ['timeline', 'timeline'], ['project', 'projects
       if (empty) empty.hidden = shown > 0;
       if (status) status.textContent = `Showing ${shown} ${shown === 1 ? 'entry' : 'entries'}`;
     }));
+    mountInView(root, rows);
+    mountReveal(root, rows);
+    mountViews(root);
+    // Highlight tiles jump down to their entry (and make sure it is revealed)
+    root.addEventListener('click', (e) => {
+      const t = (e.target as HTMLElement).closest<HTMLElement>('[data-jump]');
+      if (!t || !root.contains(t)) return;
+      root.querySelector(`.acc-item[data-id="${t.dataset.jump}"]`)?.setAttribute('data-in', '');
+      jump(root, t.dataset.jump!);
+    });
   });
+
+  // Scroll an entry into view inside its own scroller (the zoom page on desktop, the window on the phone layout).
+  // Never scrollIntoView: on desktop the window's scroll drives the camera.
+  function jump(root: HTMLElement, id: string) {
+    const row = root.querySelector<HTMLElement>(`.acc-item[data-id="${id}"]`);
+    if (!row || row.hidden) return;
+    const behavior: ScrollBehavior = reduce.matches ? 'auto' : 'smooth';
+    const sc = row.closest<HTMLElement>('.zpage');
+    if (sc) {
+      const box = sc.getBoundingClientRect(), k = box.height / sc.offsetHeight || 1;
+      sc.scrollTo({ top: sc.scrollTop + (row.getBoundingClientRect().top - box.top) / k - 32, behavior });
+    } else {
+      window.scrollTo({ top: Math.max(1, scrollY + row.getBoundingClientRect().top - 32), behavior });
+    }
+    row.dataset.flash = '';
+    setTimeout(() => delete row.dataset.flash, 1400);
+  }
+
+  // The "in view" card follows the entry being read: one IntersectionObserver, nothing per frame. The reading line
+  // slides from 35% to 95% of the view as the page scrolls, so the last rows still get their turn.
+  function mountInView(root: HTMLElement, rows: HTMLElement[]) {
+    const nowBox = root.querySelector<HTMLElement>('[data-now]');
+    const nowPic = nowBox?.querySelector<HTMLElement>('[data-now-pic]');
+    const set = (sel: string, v: string) => { const el = nowBox?.querySelector(sel); if (el) el.textContent = v; };
+    let active: HTMLElement | null = null;
+    // ?tlg=0 turns off. On the collage this section is a page in the zoomed world: while it is closed (aria-hidden,
+    // zoom-camera.js) every camera move shifts its rows across the observer's thresholds, so pick() ran on most
+    // scroll frames, re-picked by screen position, cloned the entry's picture into the "now" box and forced a layout
+    // to restart its swap animation (up to ~100 ms per fast scroll, unseen: the page was not open). Now it waits and
+    // picks once the page opens.
+    const zp = root.closest<HTMLElement>('.zpage');
+    const TLG = !/[?&]tlg=0(&|$)/.test(location.search);
+    const closed = () => TLG && !!zp && zp.getAttribute('aria-hidden') === 'true';
+    // The page opens inside the camera's frame, after its style writes: picking right then forced a layout. A task
+    // queued now runs once that frame is drawn, when the same reads are free.
+    if (zp && TLG) new MutationObserver(() => { if (!closed()) setTimeout(pick, 0); }).observe(zp, { attributes: true, attributeFilter: ['aria-hidden'] });
+    const pick = () => {
+      if (closed()) return;
+      const sc = zp || document.scrollingElement as HTMLElement;
+      const room = sc.scrollHeight - sc.clientHeight;
+      const line = innerHeight * (0.35 + 0.6 * (room > 0 ? Math.min(1, sc.scrollTop / room) : 0));
+      const shown = rows.filter((r) => !r.hidden && r.getClientRects().length);
+      let at = shown[0] || null;
+      shown.forEach((r) => { if (r.getBoundingClientRect().top <= line) at = r; });
+      if (!at || at === active) return;
+      active?.removeAttribute('data-active');
+      active = at;
+      at.setAttribute('data-active', '');
+      set('[data-now-y]', at.dataset.year || '');
+      set('[data-now-when]', at.dataset.when || '');
+      set('[data-now-kind]', at.dataset.kind || '');
+      set('[data-now-i]', String(rows.indexOf(at) + 1));
+      set('[data-now-what]', at.querySelector('.acc-what')?.textContent?.trim() || '');
+      // a small copy of the entry's image (or its "photo coming" slot)
+      const pic = at.querySelector<HTMLElement>('.tl-pic');
+      if (nowPic && pic) { nowPic.dataset.fit = pic.dataset.fit || ''; nowPic.toggleAttribute('data-stock', pic.hasAttribute('data-stock')); nowPic.replaceChildren(...[...pic.childNodes].map((n) => n.cloneNode(true))); }
+      if (nowBox && !reduce.matches) { nowBox.removeAttribute('data-swap'); void nowBox.offsetWidth; nowBox.setAttribute('data-swap', ''); }
+    };
+    const io = new IntersectionObserver(pick, { threshold: [0, 0.25, 0.5, 0.75, 1] });
+    rows.forEach((r) => io.observe(r));
+    root.querySelectorAll('[data-filter]').forEach((b) => b.addEventListener('click', () => { active = null; pick(); }));
+    pick();
+  }
+
+  // Entries (and the highlight tiles) fade and rise in once as they enter the view: one IntersectionObserver that lets
+  // go of each target once shown. The CSS only hides them while the root carries data-reveal, so with no JS or with
+  // reduced motion everything simply shows.
+  function mountReveal(root: HTMLElement, rows: HTMLElement[]) {
+    let io: IntersectionObserver | null = null;
+    const targets = () => [...rows, ...root.querySelectorAll<HTMLElement>('.tl-hl-tile')];
+    const sync = () => {
+      const want = !reduce.matches && 'IntersectionObserver' in window;
+      if (want && !io) {
+        root.setAttribute('data-reveal', '');
+        io = new IntersectionObserver((es) => es.forEach((e) => {
+          if (!e.isIntersecting) return;
+          (e.target as HTMLElement).setAttribute('data-in', '');
+          io?.unobserve(e.target);
+        }), { rootMargin: '0px 0px -8% 0px', threshold: 0.12 });
+        targets().forEach((t) => { if (!t.hasAttribute('data-in')) io!.observe(t); });
+      } else if (!want && io) {
+        io.disconnect(); io = null;
+        root.removeAttribute('data-reveal');
+      }
+    };
+    reduce.addEventListener?.('change', sync);
+    sync();
+  }
+
+  // The List / Tiles pill, as on the Projects page. One view for every instance, kept on <html data-tl-view> (set
+  // before paint by the inline script by the pill) and saved in localStorage ("timeline-view"); the entries on screen
+  // fade up into the new layout (skipped under reduced motion). Arrow keys / Home / End move and choose (roving
+  // tabindex). The kind filters are independent of it.
+  function curView() { return document.documentElement.dataset.tlView || 'list'; }
+  function setView(v: string) {
+    document.documentElement.setAttribute('data-tl-view', v);
+    document.querySelectorAll<HTMLButtonElement>('.tl-views [data-view]').forEach((b) => {
+      const on = b.dataset.view === v;
+      b.setAttribute('aria-checked', String(on));
+      b.tabIndex = on ? 0 : -1;
+    });
+    try { localStorage.setItem('timeline-view', v); } catch { /* storage off: just not remembered */ }
+  }
+  function switchView(v: string) {
+    if (curView() === v) return;
+    setView(v);
+    if (reduce.matches) return;
+    let k = 0;
+    document.querySelectorAll<HTMLElement>('[data-acc] .acc-item:not([hidden])').forEach((c) => {
+      if (!c.getClientRects().length) return;
+      const r = c.getBoundingClientRect();
+      if (r.bottom < 0 || r.top > innerHeight) return;
+      c.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }],
+        { duration: 220, delay: Math.min(k++, 6) * 25, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: 'backwards' });
+    });
+  }
+  function mountViews(root: HTMLElement) {
+    const bar = root.querySelector<HTMLElement>('.tl-views');
+    if (!bar) return;
+    const views = [...bar.querySelectorAll<HTMLButtonElement>('[data-view]')];
+    views.forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view!)));
+    bar.addEventListener('keydown', (e) => {
+      const i = views.indexOf(document.activeElement as HTMLButtonElement);
+      if (i < 0) return;
+      const n = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? (i + 1) % views.length
+        : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? (i - 1 + views.length) % views.length
+        : e.key === 'Home' ? 0 : e.key === 'End' ? views.length - 1 : -1;
+      if (n < 0) return;
+      e.preventDefault();
+      views[n].focus();
+      switchView(views[n].dataset.view!);
+    });
+    // the pill's glide + drag; it reads aria-checked and picks by clicking
+    import('../../scripts/pill-bar').then(({ mountPillBar }) => mountPillBar(bar, 'aria-checked', false));
+  }
 </script>

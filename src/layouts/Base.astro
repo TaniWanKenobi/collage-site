@@ -140,6 +140,21 @@ const ogImage = new URL(`${base}og.jpg`, Astro.site);
   <style is:global>html[data-show-ph] [data-ph] { outline: 2px dashed #ff5fa2 !important; outline-offset: 2px; }</style>
 </head>
 <body>
+  <!-- Skip link (WCAG 2.4.1 Bypass Blocks): the first Tab stop on every page, shown only while focused. It moves focus
+       to the first visible [data-skip-target] (an open section page's title, the collage's intro heading), else to
+       <main>, with preventScroll: on the desktop collage the window's scroll position drives the camera, so a plain
+       #anchor jump would fly it somewhere else. -->
+  <a class="skip-link" href="#main" data-skip-link>Skip to content</a>
+  <script is:inline>
+    document.querySelector('[data-skip-link]').addEventListener('click', function (e) {
+      var vis = function (el) { return el && el.getClientRects().length && !el.closest('[aria-hidden="true"], [inert]'); };
+      var t = [].slice.call(document.querySelectorAll('[data-skip-target]')).filter(vis)[0] || document.querySelector('main');
+      if (!t) return;
+      e.preventDefault();
+      if (!t.hasAttribute('tabindex')) t.setAttribute('tabindex', '-1');
+      t.focus({ preventScroll: !!document.getElementById('zm-track') && !!t.closest('#zm-stage') });
+    });
+  </script>
   <slot />
   <div class="ab-tool" data-ab-tool>
     <div class="ab-panel" id="ab-panel" hidden>

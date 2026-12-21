@@ -10,7 +10,7 @@ import { inertClone } from './zoom-tx-object.js';
 // Two sub-layers: one with only boxes, one with paths (SVG / clip-path polygons), which Chrome rasters multisampled;
 // the same draw in each needs its own program. Each kind also appears at part opacity, as the builders fade things.
 
-function html(src) {
+function html(src, off) {
   const img = (style) => (src ? `<img alt="" src="${src}" style="position:absolute;object-fit:cover;${style}">` : '');
   // The transitions' real classes (styles/transitions.css), shown and sized here.
   const B = 'position:absolute;display:block;';
@@ -64,10 +64,26 @@ function html(src) {
         ${tile(0, 0)}${tile(50, 0)}${tile(0, 50)}${tile(50, 50)}</div></div>
     </div>`;
   const L = 'position:absolute;inset:0;will-change:transform;';
+  // (?wfx) html(src, t): only the boxes and paths again under transform t, as a sheet of its own (see warmTransitions).
+  if (off) return `<div style="${L}"><div style="${B}inset:0;transform-origin:0 0;transform:${off}">${boxes}</div></div>`
+    + `<div style="${L}"><div style="${B}inset:0;transform-origin:0 0;transform:${off}">${paths}</div></div>`;
   const rr = CORE2 ? rounded(src, B) : '';
   return `<div style="${L}">${boxes}</div><div style="${L}">${paths}</div><div style="${L}">${map}</div>`
     + (rr ? `<div style="${L}">${rr}</div><div style="${L}transform:translateZ(0) scale(.913)">${rr}</div>` : '');
 }
+
+// OFF by default; ?wfx=1 turns on. It halves the wheel stutter (dropped frames 59 -> 33 avg, worst frame ~170 -> 90 ms,
+// cold), but (1) it adds ~1.2 s of long frames in the first 15 s after load (the extra compiles, while the page is
+// idle), and (2) in ~5 of 17 test loads the Breadboard card image on /projects rastered slightly differently (max
+// 60/255 per channel, persistent; 0 of 8 with it off), cause not found. So it stays off until that is understood.
+// The sheet's boxes sit on whole pixels at scale 1, but in a flight the same elements land on fractional
+// pixels at every zoom, and Graphite draws those with other programs: an anti-aliased rect step (AnalyticRRect /
+// PerEdgeAAQuad) instead of the pixel-aligned one, and blurs (box-shadows) with a kernel sized to the blur in screen px,
+// so each zoom range has its own blur program. Traced in a wheel test 22 s after load (sheet done): the Projects
+// close compiled `AnalyticRRect + LinearGradient8` (.tx-scan, 354 ms) and `2DBlur28` (its glow, 40 ms) mid-scroll, the
+// 467 ms frame. So the boxes and paths are drawn again on fractional pixels at a few scales (x0.08 .. x1.71: blur kernels from ~2 px to ~40 px).
+const WFX = typeof location !== 'undefined' && /[?&]wfx=1(&|$)/.test(location.search);
+const OFF = ['translate(.31px,.27px) scale(.08)', 'translate(.43px,.19px) scale(.25)', 'translate(.37px,.41px) scale(.61)', 'translate(.29px,.63px) scale(1.07)', 'translate(.53px,.17px) scale(1.71)'];
 
 // ?core=2: the Places map as the display compositor draws it when the page lands: its Leaflet panes are layers inside
 // the map's 4px rounded clip, under the theme's filter, with the colour-blend ::after and fading tiles over them. Those
@@ -121,7 +137,7 @@ function warmShow(fill, done, fx) {
   box.setAttribute("aria-hidden", "true");
   box.inert = true;
   box.style.cssText = "position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:2147483646;pointer-events:none;overflow:hidden;contain:strict;"
-    + (fx ? "filter:opacity(.01);will-change:filter" : "opacity:.01;will-change:opacity");
+    + (fx === "cx" ? "" : fx ? "filter:opacity(.01);will-change:filter" : "opacity:.01;will-change:opacity");
   fill(box);
   // Inside #zm-root, so the page styles scoped to it apply.
   (document.getElementById("zm-root") || document.body).appendChild(box);
@@ -144,24 +160,83 @@ function warmShow(fill, done, fx) {
 export function warmTransitions(done) {
   const pic = document.querySelector("#zm-world img[src]");
   const src = pic ? pic.currentSrc || pic.src : "";
-  if (!CORE2 || !src) return warmShow((box) => { box.innerHTML = html(src); }, done);
   // ?core=2: then the Places map's composite layers (mapLayers), as a second sheet; abort() stops whichever is up.
-  let stop = warmShow((box) => { box.innerHTML = html(src); }, () => {
-    stop = warmShow((box) => { box.innerHTML = mapLayers(src); }, done, true);
-  });
+  // (?wfx) The fractional-pixel copies go one scale per sheet, each after the last: as one big sheet they compiled ~2 s
+  // of programs in one go, a GPU stall long enough to freeze the spinning models while the page sat idle.
+  const steps = [(d) => warmShow((box) => { box.innerHTML = html(src); }, d)];
+  if (WFX) OFF.forEach((t) => steps.push((d) => warmShow((box) => { box.innerHTML = html(src, t); }, d)));
+  if (CORE2 && src) steps.push((d) => warmShow((box) => { box.innerHTML = mapLayers(src); }, d, true));
+  if (CORE2 && src && WFX) steps.push((d) => warmShow((box) => composite(box, src), d, "cx"));
+  let i = 0, stop = () => {};
+  const next = () => { if (i < steps.length) stop = steps[i++](next); else done(); };
+  next();
   return () => stop();
+}
+
+// (?wfx) The display compositor's own programs. When a page opens, its layers are drawn into the screen's render pass
+// inside the panel's rounded clip, partly faded (the page is one render surface at opacity < 1) and on fractional
+// pixels: rounded / anti-aliased / pixel-aligned quads of a tile or of a render surface, with and without the clip,
+// faded and opaque. None of that is in the sheets above (each sheet is itself one faded render surface, so everything in
+// it is drawn into an offscreen pass, which has other programs). Traced: 4-5 of these compiled as Projects opened,
+// 43-187 ms each. Here each kind is a small layer straight in the screen's pass: faded ones at 1% opacity, opaque ones
+// showing an image whose pixels are all but transparent (alpha 1/255, noise so it is not taken for one flat colour).
+let faint = "";
+function faintImg() {
+  if (faint) return faint;
+  const c = document.createElement("canvas"); c.width = c.height = 32;
+  const g = c.getContext("2d"), d = g.createImageData(32, 32);
+  for (let i = 0; i < d.data.length; i += 4) { d.data[i] = (i * 37) & 255; d.data[i + 1] = (i * 91) & 255; d.data[i + 2] = (i * 13) & 255; d.data[i + 3] = 1; }
+  g.putImageData(d, 0, 0);
+  return (faint = c.toDataURL());
+}
+function composite(box, src) {
+  const f = faintImg(), P = "position:absolute;width:48px;height:36px;";
+  const lay = (st, inner) => `<div style="${P}will-change:transform;${st}">${inner || ""}</div>`;
+  const pic = (u, st) => `<img alt="" src="${u}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;${st || ""}">`;
+  // A render surface: a faded box with two layers inside.
+  const surf = (st, u) => `<div style="${P}opacity:.01;will-change:opacity;${st}">${lay("left:0;top:0", pic(u))}${lay("left:6px;top:4px", pic(u))}</div>`;
+  const clip = (l, inner) => `<div style="position:absolute;left:${l}px;top:0;width:60px;height:46px;border-radius:6px;overflow:hidden;will-change:transform">${inner}</div>`;
+  const xf = ["", "transform:translate(.37px,.41px)", "transform:translate(.29px,.63px) rotate(.4deg)", "border-radius:5px;overflow:hidden"];
+  let h = "", x = 0;
+  for (const t of xf) {
+    for (const u of [src, f]) {
+      const fade = u === src ? "opacity:.01;" : ""; // the real image only faded; the faint one also opaque
+      h += `<div style="position:absolute;left:${x}px;top:0">` + surf(t, u) + lay(fade + t, pic(u)) + "</div>";
+      h += clip(x + 60, surf(t, u) + lay(fade + t, pic(u)));
+      x += 130;
+    }
+  }
+  box.innerHTML = h;
 }
 
 // A copy of one section page at full screen size: its rounded cards, gradients, images, blend modes and filters.
 // (Drawn where it sits in the zoomed-out collage, its corner radii shrink below a pixel and it draws plain rects:
 // other programs.)
+// ?wew: every page in one invisible box at once (the early warm-up at load, zoom-camera.js prewarm).
+export function warmPages(pgs, done) {
+  return warmShow((box) => { pgs.forEach((pg) => fillPage(box, pg)); }, done);
+}
 export function warmPage(pg, done) {
-  return warmShow((box) => {
+  return warmShow((box) => fillPage(box, pg), done);
+}
+function fillPage(box, pg) {
+  {
     const c = inertClone(pg);
     c.classList.remove("is-held");
     c.style.left = "0"; c.style.top = "0"; c.style.transform = "none";
     c.style.opacity = "1"; c.style.contentVisibility = "visible"; c.style.willChange = "";
     c.querySelectorAll("img[loading=lazy]").forEach((im) => { im.loading = "eager"; });
     box.appendChild(c);
-  }, done);
+    // (?wfx) And once more on fractional pixels at a smaller scale, as a flight draws it (see WFX above).
+    // Each in its own layer: a layer whose tiles also hold paths is rastered multisampled, with other programs again.
+    if (WFX) ["translate(.37px,.41px) scale(.62)", "translate(.21px,.33px) scale(.1)"].forEach((t) => {
+      const w = document.createElement("div");
+      w.style.cssText = "position:absolute;inset:0;will-change:transform";
+      const i = document.createElement("div");
+      i.style.cssText = "position:absolute;inset:0;transform-origin:0 0;transform:" + t;
+      i.appendChild(c.cloneNode(true));
+      w.appendChild(i);
+      box.appendChild(w);
+    });
+  }
 }

@@ -34,6 +34,25 @@ var PI = Math.PI;
 var LITE = typeof location !== 'undefined' && /[?&]txlite=1(&|$)/.test(location.search);
 // ?core=2: the contact envelope's flap without a 3D rendering context (see envelope draw).
 var CORE2 = typeof location !== 'undefined' && !/[?&]core=[01](&|$)/.test(location.search);
+// ?nlr=0 turns off: builders read the layout they map onto (the art's box, the model slot's offset in the world) once
+// per transition, not every frame. A draw runs inside the camera's frame after its style writes (the world's
+// transform, the other pages), so each read there forced a full style + layout pass first: ~2-4 ms a frame through the
+// Projects zoom (twice a frame: the camera's draw and the model's m3d:screen redraw), Blog and Accomplishments alike.
+// What they read only moves on a resize or a CSS translate transition (a hover lift), which drop the cache.
+var NLR = typeof location !== 'undefined' && !/[?&]nlr=0(&|$)/.test(location.search);
+var geoEpoch = 0, lifts = 0;
+if (typeof document !== 'undefined') {
+  document.addEventListener('transitionrun', function (e) { if (e.propertyName === 'translate') { lifts++; geoEpoch++; } }, true);
+  ['transitionend', 'transitioncancel'].forEach(function (t) {
+    document.addEventListener(t, function (e) { if (e.propertyName === 'translate') { lifts = Math.max(0, lifts - 1); geoEpoch++; } }, true);
+  });
+}
+// The value of fn(), measured once per transition (objectTx drops x.geo when one starts) and kept while nothing moves it.
+function geo(x, key, fn) {
+  if (!NLR || lifts) return fn();
+  if (!x.geo || x.geoEpoch !== geoEpoch) { x.geo = {}; x.geoEpoch = geoEpoch; }
+  return key in x.geo ? x.geo[key] : (x.geo[key] = fn());
+}
 
 // Inline-style writes, skipped when unchanged; every element written is remembered so reset() can undo it.
 // Writes are buffered for the frame and flush() applies only each property's last value, and only if it differs from
@@ -165,21 +184,34 @@ export function inertClone(src) {
 // Where el really is inside ref (ref's local px), through every transform between them (a polaroid's tilt, say):
 // zero-size probes at el's corners, read on screen and mapped back through ref's own screen box.
 // Returns the centre, size and angle of el's box, or null if it is not laid out.
-function quadIn(el, ref) {
+var QB = !/[?&]qb=0(&|$)/.test(location.search);
+// opts.before: reads to do while the probes are still in (no extra layout pass for them).
+function quadIn(el, ref, opts) {
   if (!el.offsetWidth) return null;
   var pos = el.style.position;
   if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
-  function at(box, px, py) {
+  // ?qb=0: the old order. Each probe used to be inserted, read and removed in turn, so each of the six reads forced
+  // its own style + layout pass (the DOM had just changed). Now all six go in, are read in one pass, then come out.
+  // Zero-size absolute probes do not move each other, so the six points are the same.
+  var w = el.offsetWidth, h = boxH(el), probes = [];
+  function put(box, px, py) {
     var d = document.createElement('i');
     d.style.cssText = 'position:absolute;left:' + px + 'px;top:' + py + 'px;width:0;height:0;padding:0;margin:0;border:0';
-    box.appendChild(d);
-    var b = d.getBoundingClientRect();
-    d.remove();
-    return [b.left, b.top];
+    box.appendChild(d); probes.push(d); return d;
   }
-  var w = el.offsetWidth, h = boxH(el);
-  var c = [at(el, 0, 0), at(el, w, 0), at(el, 0, h)];
-  var o = at(ref, 0, 0), a = at(ref, 100, 0), b = at(ref, 0, 100);
+  function read(d) { var r = d.getBoundingClientRect(); return [r.left, r.top]; }
+  var c, o, a, b;
+  if (QB) {
+    var ds = [put(el, 0, 0), put(el, w, 0), put(el, 0, h), put(ref, 0, 0), put(ref, 100, 0), put(ref, 0, 100)];
+    var pts = ds.map(read);
+    c = pts.slice(0, 3); o = pts[3]; a = pts[4]; b = pts[5];
+  } else {
+    var one = function (box, px, py) { var d = put(box, px, py), r = read(d); d.remove(); return r; };
+    c = [one(el, 0, 0), one(el, w, 0), one(el, 0, h)];
+    o = one(ref, 0, 0); a = one(ref, 100, 0); b = one(ref, 0, 100);
+  }
+  if (opts && opts.before) opts.before();
+  probes.forEach(function (d) { d.remove(); });
   el.style.position = pos;
   var ax = (a[0] - o[0]) / 100, ay = (a[1] - o[1]) / 100, bx = (b[0] - o[0]) / 100, by = (b[1] - o[1]) / 100, det = ax * by - ay * bx;
   var loc = c.map(function (p) { var dx = p[0] - o[0], dy = p[1] - o[1]; return [(dx * by - dy * bx) / det, (ax * dy - ay * dx) / det]; });
@@ -280,6 +312,7 @@ function tama(x) {
   function quad(P, off, l, r, t, b, k, lz) {
     return [[-l, t], [r, t], [r, -b], [-l, -b]].map(function (c) { var p = proj(P, off, c[0], c[1], lz || 0); return [p[0] / k, p[1] / k]; });
   }
+  function offOf() { var so = worldOff(slot), po = worldOff(x.panel); return { x: so.x - po.x, y: so.y - po.y }; }
   function draw(S, op, W, H, k) {
     last = [S, op, W, H, k];
     var P = slot && slot.__screen;
@@ -288,7 +321,7 @@ function tama(x) {
     S.set(glass, 'display', 'block'); S.set(glass, 'opacity', on);
     var M = 'none';
     if (P) {
-      var so = worldOff(slot), po = worldOff(x.panel), off = { x: so.x - po.x, y: so.y - po.y };
+      var off = geo(x, 'off', offOf);
       // Glass: the recess, in panel px (it is a child of the panel, behind the page).
       S.set(glass, 'transform', homography(100, 100, quad(P, off, RECESS.l, RECESS.r, RECESS.t, RECESS.b, 1, RECESS.z)));
       // Page: a 16:10 window across the OLED's width, centred, in page px (the page is scaled by k in the panel).
@@ -302,7 +335,7 @@ function tama(x) {
       M = t >= 1 ? 'none' : homography(W, Hp, q);
     } else {
       // No model drawn yet (WebGL off or still loading): the static poster's screen, a little taller than the panel.
-      var pw = x.panel.offsetWidth, ph = boxH(x.panel);
+      var pw = NLR ? x.pw : x.panel.offsetWidth, ph = NLR ? x.ph : boxH(x.panel); // (x.pw / x.ph: the same reads, made at the start)
       S.set(glass, 'transform', 'translate(' + r2(-0.025 * pw) + 'px, ' + r2(-0.2 * ph) + 'px) scale(' + r2(1.055 * pw / 100 * 1000) / 1000 + ', ' + r2(1.27 * ph / 100 * 1000) / 1000 + ')');
     }
     [x.zs, lcd, grid, scan].forEach(function (e) { S.set(e, 'transformOrigin', '0 0'); S.set(e, 'transform', M); });
@@ -338,6 +371,7 @@ function tama(x) {
   if (slot) { slot.addEventListener('transitionrun', liftOn); slot.addEventListener('transitionend', liftOff); slot.addEventListener('transitioncancel', liftOff); }
   return {
     hide: [glass, lcd, grid, scan],
+    read: function () { if (slot && slot.__screen) geo(x, 'off', offOf); },
     destroy: function () {
       window.removeEventListener('m3d:screen', onScreen);
       if (slot) { slot.removeEventListener('transitionrun', liftOn); slot.removeEventListener('transitionend', liftOff); slot.removeEventListener('transitioncancel', liftOff); }
@@ -496,9 +530,11 @@ function book(x) {
   function setArt() { if (art) artBox.style.backgroundImage = 'url("' + (art.currentSrc || art.src) + '")'; }
   setArt();
   var lerp = function (p, q, t) { return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; };
+  function artOf() { return { w: art.offsetWidth, h: art.offsetHeight, l: art.offsetLeft - x.panel.offsetLeft, t: art.offsetTop - x.panel.offsetTop }; }
   return {
     hide: [rig],
     refresh: function () { if (snap) snap.remove(); snap = inertClone(x.zs); snapBox.appendChild(snap); setArt(); },
+    read: function () { if (art) geo(x, 'art', artOf); },
     draw: function (S, op, W, H, k) {
       var hw = W / 2;
       var t = seg(op, 0.05, 0.6), f = seg(op, 0.62, 0.97);
@@ -506,8 +542,9 @@ function book(x) {
       S.set(rig, 'width', W + 'px'); S.set(rig, 'height', H + 'px');
       if (!art || !art.naturalWidth) { S.set(x.zs, 'clipPath', clipRect(0, 0, W, H)); S.set(leaf, 'display', 'none'); return; }
       // Art px -> page px (the art and the panel share the sticker as offset parent).
-      var sx = art.offsetWidth / art.naturalWidth, sy = art.offsetHeight / art.naturalHeight;
-      var ox = art.offsetLeft - x.panel.offsetLeft, oy = art.offsetTop - x.panel.offsetTop;
+      var ab = geo(x, 'art', artOf);
+      var sx = ab.w / art.naturalWidth, sy = ab.h / art.naturalHeight;
+      var ox = ab.l, oy = ab.t;
       var toPg = function (p) { return [(ox + p[0] * sx) / k, (oy + p[1] * sy) / k]; };
       var R0 = BOOK_R.map(toPg), L0 = BOOK_L.map(toPg);
       // The spread flattening into the screen: each page's quad eases to its half of the page box.
@@ -555,7 +592,7 @@ function book(x) {
         S.set(Lb, 'visibility', front ? 'hidden' : 'visible');
         // Front: the art itself, laid out where it is in page px and mapped back off the right page into the leaf.
         S.set(artBox, 'left', '0px'); S.set(artBox, 'top', '0px');
-        S.set(artBox, 'width', r2(art.offsetWidth / k) + 'px'); S.set(artBox, 'height', r2(art.offsetHeight / k) + 'px');
+        S.set(artBox, 'width', r2(ab.w / k) + 'px'); S.set(artBox, 'height', r2(ab.h / k) + 'px');
         S.set(artBox, 'transformOrigin', '0 0');
         S.set(artBox, 'transform', css3(mul3(inv3(rect2q(0, 0, hw, H, R0)), [1, 0, ox / k, 0, 1, oy / k, 0, 0, 1])));
         // Back: the page's left half, mirrored (the leaf's box runs spine -> outer edge, the page's half outer -> spine).
@@ -589,16 +626,19 @@ function doors(x) {
     [Ls, Rs, seam].forEach(function (d) { d.style.webkitMaskImage = u; d.style.maskImage = u; });
   }
   setArt();
+  function artOf() { return { w: art.offsetWidth, h: art.offsetHeight, l: art.offsetLeft - x.panel.offsetLeft, t: art.offsetTop - x.panel.offsetTop }; }
   return {
     hide: [rig],
     refresh: setArt,
+    read: function () { if (art) geo(x, 'art', artOf); },
     // Landed (op 1) the art stays hidden: in the last stretch of the zoom the screen's edges would show the trophy's
     // halftone dots blown up around the page. It is back as soon as the page starts to leave (op < 1), as a half.
     rest: function (op) { if (art) art.style.visibility = op >= 1 ? 'hidden' : ''; if (tape) tape.style.opacity = op >= 1 ? '0' : ''; },
     draw: function (S, op, W, H, k, cs) {
       // The art's box on the panel (they share the sticker as offset parent), panel px.
-      if (!art || !art.offsetWidth) return;
-      var ax = art.offsetLeft - x.panel.offsetLeft, ay = art.offsetTop - x.panel.offsetTop, aw = art.offsetWidth, ah = art.offsetHeight;
+      var ab = art && geo(x, 'art', artOf);
+      if (!ab || !ab.w) return;
+      var ax = ab.l, ay = ab.t, aw = ab.w, ah = ab.h;
       var pw = x.pw, sx = DOOR.split * aw, cx = pw / 2, cy = x.ph / 2;
       // Camera scale cs (screen px per panel px). Past the scale the trophy had when the transition began (cs0: the
       // camera's at op 0) the halves stop growing with it: their scale eases smoothly (same rate at cs0, no kink) into
@@ -698,19 +738,24 @@ function photos(x) {
     pols = Array.prototype.slice.call(x.zs.querySelectorAll('.pol'));
     target = pols.filter(function (p) { var i = p.querySelector('img'); return i && /trail-overlook/.test(i.currentSrc || i.src); })[0] || pols[3] || pols[0] || null;
     var win = target && target.querySelector('.pol-win');
-    var r = win && quadIn(win, x.pg);
+    var items = null;
+    var r = win && quadIn(win, x.pg, QB ? { before: function () { items = pols.map(function (p) { return offsetIn(p, x.pg); }); } } : null);
     if (!r) { meas = null; return; }
+    if (!items) items = pols.map(function (p) { return offsetIn(p, x.pg); });
     var im = win.querySelector('img');
     if (im && im.loading === 'lazy') im.loading = 'eager';
     var src = im ? (im.currentSrc || im.src) : '';
     if (src) { var pre = new Image(); pre.onload = function () { flyB.style.backgroundImage = 'url("' + src + '")'; }; pre.src = src; if (pre.complete && pre.naturalWidth) flyB.style.backgroundImage = 'url("' + src + '")'; }
     var fp = (getComputedStyle(im || win).objectPosition || '50% 50%').split(' ').map(parseFloat);
-    meas = { win: win, r: r, fp: [isNaN(fp[0]) ? 50 : fp[0], isNaN(fp[1]) ? 50 : fp[1]], items: pols.map(function (p) { return offsetIn(p, x.pg); }) };
+    meas = { win: win, r: r, fp: [isNaN(fp[0]) ? 50 : fp[0], isNaN(fp[1]) ? 50 : fp[1]], items: items };
   }
   return {
     hide: [rig],
     hideCover: true,
     refresh: function () { meas = null; },
+    // Called before any of the frame's style writes (zoom-tx.js prep): the layout is still the last frame's, so
+    // these reads cost no forced layout pass.
+    prep: function () { if (!meas) measure(); },
     draw: function (S, op, W, H, k) {
       if (!meas) { S.flush(); measure(); } // (measured with this frame's writes so far applied, as before)
       S.set(rig, 'display', 'block');
@@ -1062,14 +1107,14 @@ var BUILD = { projects: tama, map: map, writing: book, timeline: doors, photos: 
 var ALT = { guestbook: function () { return /[?&]gb=sign(&|$)/.test(location.search) ? signNote : null; } };
 
 // A window resize re-lays the panels out: each page re-measures its panel on its next frame.
-var resized = 0;
+var resized = 0, PREP = typeof location === 'undefined' || !/[?&]prep=0(&|$)/.test(location.search);
 if (typeof window !== 'undefined') window.addEventListener('resize', function () { resized++; });
 
 // One object transition per page. Returns { page(op, w, h, cs), destroy() } (cs: the camera's world scale).
 export function objectTx(key, pg, cover) {
   var mk = (ALT[key] && ALT[key]()) || BUILD[key];
   if (!mk || !pg || !pg.querySelector('.zs')) return null;
-  var x = context(pg, cover), b = mk(x), S = Styler(), prev = 0, sized = -1;
+  var x = context(pg, cover), b = mk(x), S = Styler(), prev = 0, sized = -1, prepped = -1;
   function rest(op) {
     S.reset();
     if (b.rest) b.rest(op);
@@ -1085,8 +1130,25 @@ export function objectTx(key, pg, cover) {
     // A builder may pace itself: its own op window over the zoom (z), over a click flight (fin), a minimum flight
     // time (flight, ms) and an auto-scroll speed factor at op (pace).
     z: b.z || null, fin: b.fin || null, flight: b.flight || 0, pace: b.pace || null,
+    // ?prep=0 turns off. A transition starting this frame used to measure (refresh, the panel's size, the builder's
+    // own reads) inside page(), after the camera's and the other pages' style writes, so every read forced a style +
+    // layout pass mid-frame (30-40 ms on a fast scroll, once per section crossed). prep() runs at the top of the
+    // camera frame, before any write, so the same reads find the layout already up to date.
+    prep: function (op) {
+      if (!PREP || !(op > 0 && op < 1)) return;
+      var again = (b.refreshAt || []).some(function (t) { return prev < t && op >= t; });
+      var start = prev <= 0 || prev >= 1;
+      // Reads first (the panel, the builder's cached boxes: the layout is still clean), then the writes (refresh's
+      // clones and styles), then the builder's own write-then-read pass (photos' probes), so at most one layout.
+      if (start || !x.pw || sized !== resized) { x.pw = x.panel.offsetWidth; x.ph = boxH(x.panel); sized = resized; x.geo = null; }
+      if (b.read) b.read();
+      if ((start || again) && b.refresh) b.refresh();
+      if (b.prep) b.prep();
+      prepped = op;
+    },
     page: function (op, W, H, cs) {
       var mid = op > 0 && op < 1;
+      var pre = prepped === op; prepped = -1;
       // At either end it rests once: every camera frame calls this for all 7 pages, and re-resting an already
       // resting page rewrote its class and styles each frame for nothing.
       if (!mid) { if (op !== prev) rest(op); prev = op; return; }
@@ -1094,10 +1156,10 @@ export function objectTx(key, pg, cover) {
       // Also at set points on the way in, for content that loads late (the Places map's tiles).
       var again = (b.refreshAt || []).some(function (t) { return prev < t && op >= t; });
       var start = prev <= 0 || prev >= 1;
-      if ((start || again) && b.refresh) b.refresh();
+      if (!pre && (start || again) && b.refresh) b.refresh();
       // The panel's laid-out size, measured when the transition starts (and after a resize), not every frame: read
       // after the frame's style writes (the camera's, the other pages'), it forced a style + layout pass per page.
-      if (start || !x.pw || sized !== resized) { x.pw = x.panel.offsetWidth; x.ph = boxH(x.panel); sized = resized; }
+      if (!pre && (start || !x.pw || sized !== resized)) { x.pw = x.panel.offsetWidth; x.ph = boxH(x.panel); sized = resized; x.geo = null; }
       prev = op;
       if (!pg.classList.contains('tx-obj-on')) pg.classList.add('tx-obj-on');
       var k = x.pw / W;

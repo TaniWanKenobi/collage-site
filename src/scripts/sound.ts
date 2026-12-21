@@ -127,11 +127,34 @@ function init() {
   // most of whom never click. Nothing can sound before a gesture anyway, so it is built on the first mouse movement
   // (on desktop that comes before the first click, so the click's flight still only resumes it), or by the first
   // gesture itself (touch, keyboard). Lite mode skips the mouse-move build: there only a gesture builds it.
+  // ?sqb=0 turns off: then it is built on that first movement itself. Measured in the first seconds after load: the
+  // build was a 380-400 ms task, and the first mouse movement is when someone starts to move around, so it landed
+  // in their first scroll. It now waits for the pointer and the wheel to be still for SQB_MS (a click usually follows a
+  // short stop), in an idle slice; a gesture before that still builds it (unlock), as before.
   if (!document.documentElement.hasAttribute('data-lite')) {
+    const SQB = !/[?&]sqb=0(&|$)/.test(location.search), SQB_MS = 300;
+    let lastMove = 0, timer = 0;
+    const settle = () => {
+      timer = 0;
+      if (ctx) { quit(); return; }
+      const q = performance.now() - lastMove;
+      if (q < SQB_MS) { timer = window.setTimeout(settle, SQB_MS - q + 20); return; }
+      const ric = window.requestIdleCallback || ((f: () => void) => window.setTimeout(f, 1));
+      ric(() => {
+        if (!ctx && performance.now() - lastMove >= SQB_MS) build();
+        if (ctx) quit(); else if (!timer) timer = window.setTimeout(settle, SQB_MS);
+      }, { timeout: 500 });
+    };
+    const moved = () => { lastMove = performance.now(); };
+    const quit = () => { document.removeEventListener('pointermove', moved, true); document.removeEventListener('wheel', moved, true); };
     const early = (e: PointerEvent) => {
       if (e.pointerType !== 'mouse') return;
       document.removeEventListener('pointermove', early, true);
-      build();
+      if (!SQB) { build(); return; }
+      moved();
+      document.addEventListener('pointermove', moved, { capture: true, passive: true });
+      document.addEventListener('wheel', moved, { capture: true, passive: true });
+      settle();
     };
     document.addEventListener('pointermove', early, { capture: true, passive: true });
   }

@@ -1,11 +1,56 @@
 ---
-// Places: a real pannable world map (Leaflet, loaded only when this page is opened) with a pin per place.
-// Clicking a pin (or a row in the list) opens a sticky-note card about that place, under the map. Edit src/data/places.json to add places.
+// Places: a real pannable world map (Leaflet, loaded only when this page is opened) with a pin per place and a dashed
+// route from home to each one, over a grid of place cards (a banner photo, the year, the note). Clicking a card or its
+// pin opens that place's post, a <dialog> (scripts/places-map.ts). Edit src/data/places.json to add places.
+// Styles: global.css ("Places map") and styles/places.css.
 import Section from './Section.astro';
 // Leaflet's own CSS is bundled with the page (~3 KB gz): a lazily imported CSS chunk 404s on GitHub Pages.
 import 'leaflet/dist/leaflet.css';
+import '../../styles/places.css';
 import places from '../../data/places.json';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { getImage } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+import phBridge from '../../assets/placeholder/photos/manhattan-bridge.jpg';
+import phStreet from '../../assets/placeholder/photos/city-street.jpg';
+import phCreek from '../../assets/placeholder/photos/creek-day.jpg';
+import phTrail from '../../assets/placeholder/photos/trail-overlook.jpg';
+import phFerry from '../../assets/placeholder/photos/ferry-sky.jpg';
+import phCoffee from '../../assets/placeholder/photos/coffee-study.jpg';
 interface Props { back?: boolean }
+// Unique per render: the section can be in the DOM twice (zoom page + phone layout), so ids must not collide.
+const uid = 'pp' + Math.random().toString(36).slice(2, 8);
+
+// A banner photo per place card and a short post per place.
+// Your photos: drop public/places/<id>.jpg (or .jpeg/.png/.webp; <id> is the place's "id" in places.json) and rebuild;
+// it is picked up with no JSON edit. Or set "banner": "places/any-name.jpg" (under public/) or a full https:// URL.
+// Your words: "story" in places.json, a string with paragraphs split by a blank line (\n\n in the JSON string) or an array of paragraphs
+// (no story = the note is the post). Extra pictures: "photos": ["places/x.jpg", { "src": "places/y.jpg", "alt": "…" }].
+type P = Omit<(typeof places)[number], 'banner' | 'story' | 'photos'> & { banner?: string; story?: string | string[]; photos?: (string | { src: string; alt?: string })[] };
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const url = (s: string) => (/^(https?:)?\/\//.test(s) ? s : `${base}/${s.replace(/^\//, '')}`);
+const found = (id: string) => ['jpg', 'jpeg', 'png', 'webp'].map((x) => `places/${id}.${x}`).find((f) => existsSync(join(process.cwd(), 'public', f)));
+// Until real ones exist: stock sample photos and lorem-ipsum text, all marked data-ph (swap them, don't keep them).
+const ph = async (src: ImageMetadata, w = 900) => (await getImage({ src, width: w, format: 'webp' })).src;
+const PH_BANNERS = [phBridge, phStreet, phCreek, phTrail];
+const PH_PHOTOS = [await ph(phFerry, 400), await ph(phCoffee, 400), await ph(phCreek, 400)];
+const PH_TEXT = [
+  'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris.',
+  'Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim.',
+];
+const story = await Promise.all((places as P[]).map(async (p, i) => {
+  const b = p.banner || found(p.id);
+  const paras = (Array.isArray(p.story) ? p.story : (p.story || '').split(/\n\s*\n/)).map((x) => x.trim()).filter(Boolean);
+  const photos = (p.photos || []).map((x) => (typeof x === 'string' ? { src: url(x), alt: '' } : { src: url(x.src), alt: x.alt || '' }));
+  return {
+    banner: b ? url(b) : await ph(PH_BANNERS[i % PH_BANNERS.length]),
+    bannerPh: !b,
+    paras, parasPh: paras.length === 0,
+    photos: photos.length ? photos : PH_PHOTOS.map((src) => ({ src, alt: '' })),
+    photosPh: photos.length === 0,
+  };
+}));
 ---
 <Section id="map" title="Where I've been" back={Astro.props.back}>
 <div class="places">
@@ -13,19 +58,35 @@ interface Props { back?: boolean }
   <div class="places-map" data-places-map role="region" aria-label="Map of places">
     <p class="mono places-fallback">loading map…</p>
   </div>
-  <div class="places-card" data-places-card hidden>
-    <span aria-hidden="true" class="tape t-grey" style="top: -12px; left: 40%; width: 84px; transform: rotate(-3deg)"></span>
-    <button type="button" class="places-x mono" data-places-close aria-label="Close">×</button>
-    <p class="mono places-when" data-f="when"></p>
-    <h3 data-f="name"></h3>
-    <p class="places-note" data-f="note"></p>
-  </div>
   </div>
   <ul class="places-list" data-hover-list>
-    {places.map((p) => (
-      <li data-ph={p.placeholder ? '' : undefined}><button type="button" data-place={p.id} aria-pressed="false"><span>{p.name}</span><span class="mono">{p.when}</span></button></li>
+    {places.map((p, i) => (
+      <li data-ph={p.placeholder ? '' : undefined} data-kind={p.home ? 'home' : 'visit'}><button type="button" data-place={p.id} aria-pressed="false"><span>{p.name}</span><span class="mono">{p.when}</span><span class="places-li-note">{p.note}</span>
+        {/* the banner photo (a sample photo, data-ph, until the place has its own) */}
+        <span class="places-banner" aria-hidden="true" data-ph={story[i].bannerPh ? '' : undefined}><img src={story[i].banner} alt="" loading="lazy" decoding="async" /></span></button></li>
     ))}
   </ul>
+  <!-- The post for a place, opened from its card or pin (scripts/places-map.ts). One <article> per place, the picked one shown. -->
+  <dialog class="places-post" data-places-post aria-labelledby={`${uid}-title`}>
+    <button type="button" class="places-post-x mono" data-places-post-close aria-label="Close post">×</button>
+    {places.map((p, i) => (
+      <article data-post={p.id} hidden>
+        <div class="places-post-banner" data-ph={story[i].bannerPh ? '' : undefined}><img src={story[i].banner} alt={story[i].bannerPh ? '' : p.name} loading="lazy" decoding="async" />
+          <span class="mono places-post-when">{p.when}</span></div>
+        <div class="places-post-body">
+          <p class="mono places-post-kind">{p.home ? '★ home base' : '● visited'}</p>
+          <h3 data-post-title>{p.name}</h3>
+          {story[i].parasPh
+            ? <><p>{p.note}</p>{PH_TEXT.map((t) => <p data-ph>{t}</p>)}</>
+            : story[i].paras.map((t) => <p>{t}</p>)}
+          {story[i].photos.length > 0 && (
+            <ul class="places-post-photos" data-ph={story[i].photosPh ? '' : undefined}>{story[i].photos.map((ph) => <li><img src={ph.src} alt={ph.alt} loading="lazy" decoding="async" /></li>)}</ul>
+          )}
+          <button type="button" class="places-post-done mono" data-places-post-close>← Back to the map</button>
+        </div>
+      </article>
+    ))}
+  </dialog>
 </div>
 <script type="application/json" data-places-data set:html={JSON.stringify(places)} />
 </Section>

@@ -3,6 +3,7 @@
 import { getCollection, render, type CollectionEntry } from 'astro:content';
 import Base from '../../layouts/Base.astro';
 import { url } from '../../lib/sections';
+import { postThumb } from '../../lib/post-thumbs';
 import '../../styles/blog.css';
 export async function getStaticPaths() {
   return (await getCollection('blog')).map((post) => ({ params: { slug: post.id }, props: { post } }));
@@ -17,6 +18,7 @@ const date = d.toLocaleString('en-US', { month: 'long', day: 'numeric', year: 'n
 <main class="post-page">
   <article class="post" data-ph={post.data.placeholder ? '' : undefined}>
     <a class="mono post-back" href={url('writing/')}>← all posts</a>
+    <figure class="post-banner" aria-hidden="true"><img src={postThumb(post.data.kind)} alt="" decoding="async" draggable="false" /></figure>
     <header class="post-head">
       <p class="mono post-meta"><time datetime={d.toISOString().slice(0, 10)}>{date}</time> · {post.data.kind} · {post.data.readMins} min read</p>
       <h1 class="post-title">{post.data.title}</h1>

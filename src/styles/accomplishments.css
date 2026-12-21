@@ -69,3 +69,278 @@ html.core2 .acc-item[data-current] .acc-dot::before { content: ''; position: abs
   .acc-layout > .acc-list { grid-row: 2; }
 }
 @media (prefers-reduced-motion: reduce) { .acc-summary, .acc-summary-sign { transform: none; } }
+
+/* =====================================================================================================
+   Case-study layout (picked 2026-12-06 from the design previews, "xscroll-switch"). Laid over the ticket-stub rules
+   above: a sticky column on the left (photo + the "in view" card that follows the entry being read), a Highlights
+   row of image tiles, the filters with a List / Tiles pill, and each entry as a numbered case study (List) or a tile
+   (Tiles, html[data-tl-view="tiles"], set by the pill). Markup and the in-view / reveal / pill scripts:
+   sections/Timeline.astro. Every selector starts with html:root so these overrides keep the weight they were
+   designed with (one class + one type above the plain rules). .acc-filters is shared with the Projects page, so
+   those rules go through .acc.
+   ===================================================================================================== */
+/* shared: no pulsing "now" dot, and a short highlight on an entry a word / pill jumped to */
+html:root .acc-item[data-current] .acc-dot { animation: none; }
+html:root .acc-card { transition: outline-color .4s; outline: 2px solid transparent; outline-offset: 6px; }
+html:root .acc-item[data-flash] .acc-card { outline-color: var(--accent); }
+@media (prefers-reduced-motion: reduce) {
+  html:root .acc-card { transition: none; }
+}
+
+/* shared: the summary as plain text, its first paragraph a little larger */
+html:root .acc-summary { position: static; max-width: 64ch; margin: 0; padding: 0; background: none; color: var(--muted); box-shadow: none; transform: none; }
+html:root .acc-summary-tape { display: none; }
+html:root .acc-summary :is(.acc-summary-head, .acc-summary-sign) { color: var(--muted); }
+html:root .acc-summary :is(.acc-summary-tape, .acc-summary-head) + .acc-summary-p { font-size: 20px; line-height: 1.45; color: var(--text); }
+
+/* two columns: the sticky photo column, and the summary, highlights, filters and list; a duotone photo */
+html:root .acc { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 660px); gap: 0 64px; align-items: start; }
+html:root .acc :is(.acc-summary, .acc-filters) { margin-bottom: 28px; }
+html:root .acc-layout { display: contents; }
+html:root .tl-col { display: block; grid-column: 1; grid-row: 1 / span 5; position: sticky; top: 24px; }
+html:root .tl-me { display: block; margin: 0; }
+html:root .tl-side { display: block; margin-top: 18px; }
+html:root .acc-summary { grid-column: 2; grid-row: 1; }
+html:root .acc .acc-filters { grid-column: 2; grid-row: 3; }
+html:root .acc-list { grid-column: 2; grid-row: 4; padding: 0; gap: 0; max-width: none; }
+html:root .acc-empty { grid-column: 2; grid-row: 5; }
+html:root .tl-me-pic { position: relative; display: block; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 14px; background: var(--accent); isolation: isolate; }
+html:root .tl-me-pic img { display: block; width: 72%; height: auto; margin: 8% auto 0; filter: grayscale(1) contrast(1.35) brightness(1.08); mix-blend-mode: multiply; }
+html:root .tl-me-pic::after { content: ''; position: absolute; inset: 0; background: var(--on-accent); mix-blend-mode: lighten; pointer-events: none; }
+html:root .tl-me figcaption { margin-top: 12px; padding-left: 12px; border-left: 2px solid var(--accent); font-size: 12px; line-height: 1.5; color: var(--muted); }
+html:root .acc-list::before, html:root :is(.acc-dot, .acc-card > .tape, .acc-now) { display: none; }
+html:root .acc-card { display: grid; grid-template-columns: 104px minmax(0, 1fr); column-gap: 24px; padding: 16px 0; background: none; box-shadow: none; border-radius: 0; }
+html:root :is(.acc-stub, .acc-item[data-current] .acc-stub) { grid-column: 1; grid-row: 1; display: block; width: auto; padding: 4px 0 0; background: none; border: 0; border-radius: 0; color: var(--muted); font-size: 12px; font-weight: 400; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; font-variant-numeric: tabular-nums; }
+html:root .acc-item[data-current] .acc-stub { color: var(--accent-ink); }
+html:root .acc-stub::before, html:root .acc-stub::after { display: none; }
+html:root .acc-body { grid-column: 2; grid-row: 1; gap: 5px; padding: 0; }
+html:root .acc-what { order: 1; font-size: 18px; font-weight: 600; letter-spacing: 0; }
+html:root .acc-detail { order: 2; font-size: 15px; line-height: 1.55; }
+html:root :is(.acc-read, .acc-note) { order: 3; }
+html:root .acc-kind { order: 4; margin-top: 3px; padding: 2px 10px; border: 0; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-ink); }
+/* one colour per kind, used by the kind tag and the image fields */
+html:root .acc [data-kind="timeline"] { --kc: var(--deco); }
+html:root .acc [data-kind="project"] { --kc: var(--accent); }
+html:root .acc [data-kind="award"] { --kc: color-mix(in srgb, var(--paper) 65%, var(--text)); }
+html:root .acc [data-kind="event"] { --kc: color-mix(in srgb, var(--surface) 75%, var(--text)); }
+@media (max-width: 760px) {
+  html:root .acc { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  html:root .acc :is(.tl-me, .tl-side, .acc-summary, .acc-filters) { margin-bottom: 22px; }
+  html:root .tl-col { display: contents; }
+  html:root .tl-me { grid-column: 1; grid-row: 1; display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 16px; align-items: center; }
+  html:root .tl-me figcaption { margin: 0; }
+  html:root .tl-side { grid-column: 1; grid-row: 2; margin: 0 0 22px; }
+  html:root .acc-summary { grid-column: 1; grid-row: 3; }
+  html:root .acc .acc-filters { grid-column: 1; grid-row: 5; }
+  html:root .acc-list { grid-column: 1; grid-row: 6; }
+  html:root .acc-empty { grid-column: 1; grid-row: 7; }
+  html:root .acc-card { grid-template-columns: minmax(0, 1fr); row-gap: 6px; }
+  html:root .acc-body { grid-column: 1; grid-row: 2; }
+  html:root .acc-summary :is(.acc-summary-tape, .acc-summary-head) + .acc-summary-p { font-size: 18px; }
+}
+
+/* The "in view" card under the photo shows the year of the entry
+   you're reading in big type, its date, kind and place in the list (3/8) and its title; the rest of the list dims a
+   little so the one in view reads as the spotlight. On phones the card becomes a slim bar pinned over the list. */
+html:root .tl-now { display: grid; gap: 4px; padding-top: 14px; border-top: 2px solid var(--accent); }
+html:root .tl-now-k { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+html:root .tl-now-y { font-family: var(--font-display); font-size: 76px; font-weight: 700; line-height: .9; letter-spacing: -0.04em; color: var(--accent-ink); font-variant-numeric: tabular-nums; }
+html:root .tl-now-meta { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+html:root .tl-now-what { font-size: 16px; font-weight: 600; line-height: 1.35; color: var(--text); }
+html:root .tl-now[data-swap] :is(.tl-now-y, .tl-now-what) { animation: tl-swap .35s ease-out; }
+html:root .tl-me figcaption { display: none; }
+html:root .acc-item { transition: opacity .3s; }
+html:root .acc-list:has(> [data-active]) > .acc-item:not([data-active]) { opacity: .45; }
+html:root .acc-item[data-active] .acc-stub { color: var(--accent-ink); }
+html:root .acc-item[data-era-first]:not(:first-child) { margin-top: 14px; border-top: 1px solid var(--line); }
+@media (prefers-reduced-motion: reduce) {
+  html:root .acc-item { transition: none; }
+  html:root .tl-now[data-swap] * { animation: none; }
+}
+@media (max-width: 760px) {
+  html:root .tl-me figcaption { display: block; }
+  html:root .tl-side { grid-row: 6; margin: 0; position: sticky; top: 0; z-index: 2; align-self: start; }
+  html:root .tl-now { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 14px; height: 64px; box-sizing: border-box; padding: 8px 0; border-top: 0; border-bottom: 2px solid var(--accent); background: var(--bg-2); }
+  html:root .tl-now-k { display: none; }
+  html:root .tl-now-y { grid-row: 1 / span 2; font-size: 40px; }
+  html:root .tl-now-meta { font-size: 11px; }
+  html:root .tl-now-what { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html:root .acc-list { padding-top: 76px; }
+}
+
+/* livelier rows: an image and a one-line outcome per entry, flags, more room */
+html:root .acc { grid-template-columns: minmax(0, 240px) minmax(0, 760px); gap: 0 72px; }
+html:root .tl-me-pic { aspect-ratio: 4 / 3; }
+html:root .tl-me-pic img { width: 54%; margin-top: 5%; }
+html:root .tl-now-y { font-size: 64px; }
+html:root .tl-now-pic { position: relative; display: block; margin-top: 10px; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 10px; background: color-mix(in srgb, var(--accent) 22%, var(--bg-2)); }
+html:root .tl-now-pic:empty { display: none; }
+html:root .tl-now-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+html:root .tl-now-pic[data-fit="sticker"] img { object-fit: contain; padding: 8%; box-sizing: border-box; }
+html:root .tl-now-pic .tl-pic-ph { display: flex; align-items: center; justify-content: center; height: 100%; border: 1.5px dashed var(--line); border-radius: 10px; box-sizing: border-box; font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+html:root .acc-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
+html:root .acc-item { padding: 26px 0; }
+html:root .acc-item:first-child { padding-top: 8px; }
+html:root .acc-item[data-era-first]:not(:first-child) { margin-top: 0; }
+html:root .acc-list:has(> [data-active]) > .acc-item:not([data-active]) { opacity: .62; }
+html:root .acc-card { padding: 0; row-gap: 6px; }
+html:root .acc-body { gap: 7px; }
+html:root .acc-what { font-family: var(--font-display); font-size: 24px; font-weight: 700; line-height: 1.15; letter-spacing: -0.015em; }
+html:root .acc-detail { order: 3; font-size: 15.5px; line-height: 1.55; color: var(--muted); }
+html:root :is(.acc-read, .acc-note) { order: 4; }
+html:root .acc-kind { order: 0; align-self: flex-start; margin: 0; padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--kc, var(--accent)) 24%, transparent); color: var(--text); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
+html:root .tl-out { order: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0; }
+html:root .tl-out b { font-size: 16.5px; font-weight: 700; line-height: 1.3; color: var(--accent-ink); }
+html:root .tl-flag { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; border: 1.5px solid var(--deco); font-size: 10.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--text); white-space: nowrap; }
+html:root .tl-flag[data-flag="now"] { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+html:root .tl-flag[data-flag="now"]::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: tl-pulse 1.8s ease-in-out 3; }
+html:root .tl-flag[data-flag="award"] { border-color: var(--paper); background: var(--paper); color: var(--ink); }
+html:root .tl-flag[data-flag="award"]::before { content: '\2605'; }
+html:root .tl-flag[data-flag="first"]::before { content: '1'; display: grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: var(--deco); color: var(--bg-2); font-size: 9px; letter-spacing: 0; }
+/* the image: a framed photo, a sticker on a colour field, or a "photo coming" slot */
+html:root .tl-pic { display: block; position: relative; margin: 0; aspect-ratio: 3 / 2; overflow: hidden; border-radius: 16px; background: color-mix(in srgb, var(--kc, var(--accent)) 26%, var(--bg-2)); transition: transform .35s cubic-bezier(.2, .7, .2, 1), box-shadow .35s; }
+html:root .tl-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+html:root .tl-pic[data-fit="sticker"] img { object-fit: contain; padding: 9% 12%; box-sizing: border-box; }
+html:root .tl-pic[data-ph]:not([data-stock]) { background: repeating-linear-gradient(-45deg, transparent 0 10px, color-mix(in srgb, var(--line) 45%, transparent) 10px 11px), var(--bg-2); outline: 1.5px dashed var(--line); outline-offset: -10px; }
+html:root .tl-pic-ph { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+html:root .tl-pic-ph::before { content: '+ '; white-space: pre; }
+html:root .acc-card:hover .tl-pic { transform: rotate(-1.2deg) scale(1.015); }
+/* scroll reveal (only while JS has armed it) */
+html:root .acc-card { transition: opacity .6s ease-out, transform .6s cubic-bezier(.2, .7, .2, 1), outline-color .4s; }
+html:root [data-reveal] .acc-item:not([data-in]) .acc-card { opacity: 0; transform: translateY(32px); }
+@supports (animation-timeline: view()) {
+  html:root .tl-pic:not([data-fit="sticker"]) img { animation: tl-drift linear both; animation-timeline: view(); scale: 1.1; }
+  html:root .tl-pic[data-fit="sticker"] img { animation: tl-sway linear both; animation-timeline: view(); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:root :is(.tl-pic, .tl-pic img, .acc-card) { transition: none; animation: none; }
+  html:root .tl-flag::before { animation: none; }
+  html:root .acc-card:hover .tl-pic { transform: none; }
+}
+@media (max-width: 760px) {
+  html:root .acc { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  html:root .tl-now { grid-template-columns: auto minmax(0, 1fr) 64px; }
+  html:root .tl-now-pic { grid-column: 3; grid-row: 1 / span 2; margin: 0; height: 46px; aspect-ratio: auto; border-radius: 8px; }
+  html:root .tl-now-pic .tl-pic-ph { font-size: 0; }
+  html:root .acc-item { padding: 20px 0; }
+  html:root .acc-what { font-size: 20px; }
+  html:root .tl-out b { font-size: 15.5px; }
+  html:root .acc-detail { font-size: 15px; }
+}
+
+/* Case studies. A "Highlights" row of image tiles (the ongoing entry, the awards and the firsts)
+   opens the list; then every entry is a numbered case study: a wide image, the number and date, a big title, the
+   outcome on an accent bar, and the detail. */
+html:root .tl-hl { grid-column: 2; grid-row: 2; display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 12px; margin-bottom: 28px; }
+html:root .tl-hl-h { grid-column: 1 / -1; margin: 0; font-size: 11px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--accent-ink); }
+html:root .tl-hl-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; padding: 7px 7px 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg-2); color: var(--text); text-align: left; cursor: pointer; transition: transform .25s cubic-bezier(.2, .7, .2, 1), border-color .2s, opacity .5s ease-out, translate .5s cubic-bezier(.2, .7, .2, 1); }
+html:root .tl-hl-tile:is(:hover, :focus-visible) { transform: translateY(-4px) rotate(-1deg); border-color: var(--accent); }
+html:root .tl-hl-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+html:root .tl-hl-img { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 9px; background: color-mix(in srgb, var(--kc, var(--accent)) 26%, var(--bg)); }
+html:root .tl-hl-img img { width: 100%; height: 100%; object-fit: cover; }
+html:root .tl-hl-img[data-fit="sticker"] img { object-fit: contain; padding: 7%; box-sizing: border-box; }
+html:root .tl-hl-img[data-ph]:not([data-stock]) { background: repeating-linear-gradient(-45deg, transparent 0 8px, color-mix(in srgb, var(--line) 45%, transparent) 8px 9px), var(--bg); outline: 1.5px dashed var(--line); outline-offset: -6px; }
+html:root .tl-hl-img .mono { font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+html:root .tl-flags { display: flex; flex-wrap: wrap; gap: 4px; }
+html:root .tl-hl .tl-flag { padding: 2px 7px; font-size: 9.5px; }
+html:root .tl-hl-t { font-size: 14.5px; font-weight: 700; line-height: 1.25; }
+html:root .tl-hl-d { margin-top: auto; font-size: 11px; color: var(--muted); }
+html:root [data-reveal] .tl-hl-tile:not([data-in]) { opacity: 0; translate: 0 22px; }
+html:root .acc-list { counter-reset: tl-case; }
+html:root .acc-item { counter-increment: tl-case; padding: 24px 0; border-top: 1px solid var(--line); }
+html:root .acc-item:first-child { padding-top: 24px; }
+html:root .acc-card { grid-template-columns: 216px auto minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 12px; row-gap: 6px; align-items: start; }
+html:root .tl-pic { grid-column: 1; grid-row: 1 / span 2; aspect-ratio: 3 / 2; margin-right: 16px; border-radius: 12px; }
+html:root .acc-card::before { content: counter(tl-case, decimal-leading-zero); grid-column: 2; grid-row: 1; padding-top: 3px; font-family: var(--font-display); font-size: 15px; font-weight: 700; line-height: 1; color: var(--accent-ink); }
+html:root :is(.acc-stub, .acc-item[data-current] .acc-stub) { grid-column: 3; grid-row: 1; padding-top: 2px; }
+html:root .acc-body { grid-column: 2 / -1; grid-row: 2; }
+html:root .acc-kind { display: none; }
+html:root .acc-what { font-size: 25px; }
+html:root .tl-out { padding: 2px 0 2px 12px; border-left: 3px solid var(--accent); }
+html:root .tl-out b { font-size: 17px; }
+@media (prefers-reduced-motion: reduce) {
+  html:root .tl-hl-tile { transition: none; }
+}
+@media (max-width: 760px) {
+  html:root .tl-hl { grid-column: 1; grid-row: 4; display: flex; overflow-x: auto; margin: 0 -12px 26px; padding: 4px 12px 8px; scroll-snap-type: x proximity; }
+  html:root .tl-hl-h { display: none; }
+  html:root .tl-hl-tile { flex: 0 0 132px; scroll-snap-align: start; }
+  html:root .acc-what { font-size: 20px; }
+  html:root .acc-card { grid-template-columns: 92px auto minmax(0, 1fr); column-gap: 10px; }
+  html:root .tl-pic { aspect-ratio: 1 / 1; margin-right: 4px; }
+  html:root .acc-item { padding: 20px 0; }
+}
+@media (max-width: 760px) {
+  html:root .tl-now-y { font-size: 34px; }
+  html:root .tl-now-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (max-width: 760px) {
+  html:root .tl-pic-ph { font-size: 9px; text-align: center; padding: 0 6px; }
+  html:root .tl-pic-ph::before { content: none; }
+}
+/* Tiles: the entries as a grid of tiles (3 across, 2 on narrow screens and phones), each with every tile bordered;
+   the ongoing entry spans two columns and awards and firsts get an accent ring.
+   The pill sits at the end of the kind filters' row, as the Cards / List pill does on the Projects page */
+html:root .tl-views { display: inline-flex; grid-column: 2; grid-row: 3; justify-self: end; align-self: start; margin-bottom: 28px; }
+html:root .acc .acc-filters { padding-right: 190px; }
+html:root[data-tl-view="tiles"] .acc .acc-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: row dense; gap: 18px; align-items: start; }
+html:root[data-tl-view="tiles"] .acc .acc-item, html:root[data-tl-view="tiles"] .acc .acc-item:first-child { padding: 0; border-top: 0; }
+html:root[data-tl-view="tiles"] .acc .acc-list:has(> [data-active]) > .acc-item:not([data-active]) { opacity: 1; }
+html:root[data-tl-view="tiles"] .acc .acc-card { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto auto; column-gap: 10px; row-gap: 8px; padding: 0 0 16px; border-radius: 14px; background: var(--bg-2); overflow: hidden; }
+html:root[data-tl-view="tiles"] .acc .acc-card { border: 1.5px solid var(--line); }
+html:root[data-tl-view="tiles"] .acc .acc-item[data-active] .acc-card { box-shadow: 0 0 0 1px var(--deco); }
+html:root[data-tl-view="tiles"] .acc .acc-item:is([data-kind="award"], :has(.tl-flag[data-flag="first"])) .acc-card { box-shadow: 0 0 0 2px var(--accent); }
+html:root[data-tl-view="tiles"] .acc .tl-pic { grid-column: 1 / -1; grid-row: 1; aspect-ratio: 16 / 10; margin: 0 0 4px; border-radius: 0; }
+html:root[data-tl-view="tiles"] .acc .acc-card::before { grid-column: 1; grid-row: 2; padding: 2px 0 0 16px; font-size: 13px; }
+html:root[data-tl-view="tiles"] .acc :is(.acc-stub, .acc-item[data-current] .acc-stub) { grid-column: 2; grid-row: 2; padding: 0 16px 0 0; font-size: 11.5px; }
+html:root[data-tl-view="tiles"] .acc .acc-body { grid-column: 1 / -1; grid-row: 3; gap: 6px; padding: 0 16px; }
+html:root[data-tl-view="tiles"] .acc .acc-what { font-size: 18px; line-height: 1.2; }
+html:root[data-tl-view="tiles"] .acc .tl-out { padding: 1px 0 1px 10px; border-left-width: 3px; }
+html:root[data-tl-view="tiles"] .acc .tl-out b { font-size: 14.5px; }
+html:root[data-tl-view="tiles"] .acc .acc-detail { font-size: 14px; line-height: 1.5; }
+html:root[data-tl-view="tiles"] .acc .tl-flag { padding: 2px 7px; font-size: 9.5px; }
+html:root[data-tl-view="tiles"] .acc .acc-card:hover .tl-pic { transform: none; }
+/* the ongoing entry: two columns wide, image beside the text */
+html:root[data-tl-view="tiles"] .acc .acc-item[data-current] { grid-column: span 2; }
+html:root[data-tl-view="tiles"] .acc .acc-item[data-current] .acc-card { grid-template-columns: minmax(0, 1.05fr) auto minmax(0, 1fr); grid-template-rows: auto 1fr; padding: 0; box-shadow: 0 0 0 2px var(--accent), 0 0 0 7px color-mix(in srgb, var(--accent) 20%, transparent); }
+html:root[data-tl-view="tiles"] .acc .acc-item[data-current] .tl-pic { grid-column: 1; grid-row: 1 / span 2; margin: 0; height: 100%; aspect-ratio: auto; min-height: 190px; }
+html:root[data-tl-view="tiles"] .acc .acc-item[data-current] .acc-card::before { grid-column: 2; grid-row: 1; padding: 18px 0 0 18px; }
+html:root[data-tl-view="tiles"] .acc .acc-item[data-current] .acc-stub { grid-column: 3; grid-row: 1; padding: 16px 16px 0 0; }
+html:root[data-tl-view="tiles"] .acc .acc-item[data-current] .acc-body { grid-column: 2 / -1; grid-row: 2; padding: 0 18px 18px; }
+html:root[data-tl-view="tiles"] .acc .acc-item[data-current] .acc-what { font-size: 22px; }
+html:root[data-tl-view="tiles"] .acc [data-reveal] .acc-item:not([data-in]) .acc-card { transform: translateY(18px); }
+@media (max-width: 1100px) {
+  html:root[data-tl-view="tiles"] .acc .acc-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  html:root .tl-views { grid-column: 1; grid-row: 5; justify-self: start; align-self: end; margin-bottom: 22px; }
+  html:root .acc .acc-filters { padding-right: 0; padding-bottom: 60px; }
+  html:root[data-tl-view="tiles"] .acc .acc-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  html:root[data-tl-view="tiles"] .acc .acc-card { column-gap: 6px; row-gap: 6px; padding-bottom: 12px; border-radius: 12px; }
+  html:root[data-tl-view="tiles"] .acc .tl-pic { aspect-ratio: 4 / 3; margin: 0; }
+  html:root[data-tl-view="tiles"] .acc .tl-pic-ph { font-size: 8.5px; }
+  html:root[data-tl-view="tiles"] .acc .tl-pic-ph::before { content: none; }
+  html:root[data-tl-view="tiles"] .acc .acc-card::before { padding-left: 10px; font-size: 11px; }
+  html:root[data-tl-view="tiles"] .acc :is(.acc-stub, .acc-item[data-current] .acc-stub) { padding-right: 10px; font-size: 10px; letter-spacing: .04em; }
+  html:root[data-tl-view="tiles"] .acc .acc-body { gap: 5px; padding: 0 10px; }
+  html:root[data-tl-view="tiles"] .acc .acc-what { font-size: 15px; }
+  html:root[data-tl-view="tiles"] .acc .tl-out { padding-left: 7px; }
+  html:root[data-tl-view="tiles"] .acc .tl-out b { font-size: 12.5px; }
+  html:root[data-tl-view="tiles"] .acc .tl-out .tl-flag { display: none; }
+  html:root[data-tl-view="tiles"] .acc .acc-detail { font-size: 12.5px; line-height: 1.45; }
+  html:root[data-tl-view="tiles"] .acc .acc-item[data-current] .acc-card { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto auto; padding-bottom: 12px; }
+  html:root[data-tl-view="tiles"] .acc .acc-item[data-current] .tl-pic { grid-column: 1 / -1; grid-row: 1; height: auto; min-height: 0; aspect-ratio: 2 / 1; }
+  html:root[data-tl-view="tiles"] .acc .acc-item[data-current] .acc-card::before { grid-column: 1; grid-row: 2; padding: 0 0 0 12px; }
+  html:root[data-tl-view="tiles"] .acc .acc-item[data-current] .acc-stub { grid-column: 2; grid-row: 2; padding: 0 12px 0 0; }
+  html:root[data-tl-view="tiles"] .acc .acc-item[data-current] .acc-body { grid-column: 1 / -1; grid-row: 3; padding: 0 12px; }
+  html:root[data-tl-view="tiles"] .acc .acc-item[data-current] .acc-what { font-size: 18px; }
+}
+
+/* sample photos (data-stock, from src/assets/placeholder) stand in where no real photo exists yet; a small
+   folded corner marks them so they are easy to spot and swap. */
+html:root :is(.tl-pic, .tl-hl-img, .tl-now-pic)[data-stock] { position: relative; }
+html:root :is(.tl-pic, .tl-hl-img, .tl-now-pic)[data-stock]::after { content: ''; position: absolute; top: 0; right: 0; width: 14px; height: 14px; background: linear-gradient(225deg, var(--bg) 50%, color-mix(in srgb, var(--text) 30%, transparent) 50%); opacity: .8; pointer-events: none; }
+@keyframes tl-swap { from { opacity: 0; transform: translateY(8px); } }
+@keyframes tl-pulse { 50% { opacity: .25; } }
+@keyframes tl-drift { from { translate: 0 -4%; } to { translate: 0 4%; } }
+@keyframes tl-sway { from { rotate: -5deg; translate: 0 6%; } to { rotate: 4deg; translate: 0 -6%; } }

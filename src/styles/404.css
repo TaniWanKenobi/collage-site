@@ -1,0 +1,171 @@
+/* Not-found page (pages/404.astro), laid over the page's own scoped base styles (the taped note).
+   Picked 2026-12-06 from the design previews ("xplay"): the cut-out photo peeks from behind a giant "404" on a dark page
+   lit by a soft spotlight that follows the pointer (and the finger on touch). The collage's stickers float above the dark
+   (CSS drift + bob, compositor only) and can be grabbed, dragged and flung with a little spin; they bounce off the
+   viewport edges and settle back into their drift. 404.astro's script moves them through --px / --py / --pa (the
+   individual translate / rotate properties, on top of the drift's transform) and runs rAF only while one is held or still
+   flying. Layers: page < dark (z 5) < stickers (z 6) < the home link and section links (z 7), so a sticker can never
+   cover the way home. Selectors start with html:root, so they keep the weight they were designed with and win over the
+   page's scoped styles. */
+html:root .nf { position: relative; display: grid; justify-items: center; align-content: center; gap: 24px; }
+html:root .nf::after { content: ''; position: fixed; inset: 0; z-index: 5; pointer-events: none; background: radial-gradient(circle clamp(180px, 26vw, 320px) at var(--mx, 50%) var(--my, 38%), transparent 35%, color-mix(in srgb, var(--bg) 90%, transparent) 100%); transition: opacity .3s; }
+html:root .nf:focus-within::after { opacity: .3; }
+html:root .nf-big { display: block; grid-area: 1 / 1; align-self: end; position: relative; z-index: 1; font-weight: 800; font-size: clamp(140px, 26vw, 340px); line-height: .78; letter-spacing: -0.06em; color: var(--accent); }
+html:root .nf-me { display: block; grid-area: 1 / 1; align-self: end; margin-bottom: .2em; }
+html:root .nf .nf-me img { width: clamp(130px, 16vw, 220px); transform: none; }
+html:root .nf-note { grid-row: 2; max-width: 620px; padding: 0; background: transparent; color: var(--text); box-shadow: none; transform: none; text-align: center; }
+html:root .nf-note > .tape { display: none; }
+html:root .nf-code { color: var(--accent-ink); }
+html:root .nf-title { font-weight: 300; font-size: clamp(28px, 4vw, 44px); letter-spacing: -0.02em; }
+html:root .nf-body { color: var(--muted); }
+html:root .nf-links { justify-content: center; }
+html:root .nf .nf-links a { color: var(--text); }
+/* the ways out stay above the dark and the stickers (the note has no z-index, so these join .nf's stacking context) */
+html:root :is(.nf-home, .nf-links) { position: relative; z-index: 7; }
+html:root :is(.nf-home, .nf-links a):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+/* stickers: the layer lets clicks through, each sticker catches its own (touch-action none on stickers only) */
+html:root .nf-stickers { display: block; position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+html:root .nf-st { position: absolute; width: clamp(80px, 10vw, 150px); height: auto; pointer-events: auto; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  translate: var(--px, 0px) var(--py, 0px); rotate: calc(var(--pa, 0deg) + var(--tilt, 0deg)); scale: var(--sc, 1);
+  transition: rotate .25s ease, scale .25s ease; animation: xp-float var(--t, 9s) ease-in-out infinite alternate; }
+html:root .nf-st.is-held { cursor: grabbing; --sc: 1.1; animation-play-state: paused; }
+html:root .nf-st.is-live { transition: scale .2s ease; }
+@media (hover: hover) { html:root .nf-st:not(.is-live):hover { --tilt: 9deg; --sc: 1.07; } }
+html:root .nf-st-1 { left: 4%; top: 7%; --r0: -14deg; --r1: 6deg; --dx: 16px; --dy: 14px; --t: 9s; }
+html:root .nf-st-2 { right: 5%; top: 9%; --r0: 10deg; --r1: -8deg; --dx: -14px; --dy: 16px; --t: 11s; }
+html:root .nf-st-3 { left: 7%; bottom: 9%; --r0: 18deg; --r1: -4deg; --dx: 16px; --dy: -12px; --t: 10s; }
+html:root .nf-st-4 { right: 7%; bottom: 8%; --r0: -20deg; --r1: 2deg; --dx: -16px; --dy: -14px; --t: 12s; }
+html:root .nf-st-5 { left: 22%; top: 40%; --r0: 4deg; --r1: 20deg; --dx: 12px; --dy: 12px; --t: 13s; width: clamp(60px, 7vw, 100px); }
+html:root .nf-st-6 { right: 20%; top: 36%; --r0: -6deg; --r1: -24deg; --dx: -10px; --dy: 12px; --t: 14s; width: clamp(60px, 7vw, 100px); }
+/* drift one way, bob up at the half, drift back: transform only, so it stays on the compositor */
+@keyframes xp-float {
+  0% { transform: translate(0, 0) rotate(var(--r0)); }
+  50% { transform: translate(calc(var(--dx) * .5), calc(var(--dy) * -.6)) rotate(calc((var(--r0) + var(--r1)) / 2)); }
+  100% { transform: translate(var(--dx), var(--dy)) rotate(var(--r1)); }
+}
+@media (max-width: 560px) {
+  html:root .nf { gap: 20px; }
+  html:root .nf-big { font-size: 36vw; }
+  html:root .nf .nf-me img { width: 34vw; }
+  html:root .nf-st { width: 72px; }
+  html:root .nf-st-1 { left: 3%; top: 3%; }
+  html:root .nf-st-2 { right: 3%; top: 4%; }
+  html:root .nf-st-3 { left: 2%; top: 30%; bottom: auto; }
+  html:root .nf-st-4 { right: 2%; top: 33%; bottom: auto; }
+  html:root :is(.nf-st-5, .nf-st-6) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:root .nf-st { animation: none; transform: rotate(var(--r0)); transition: none; }
+  html:root .nf::after { transition: none; }
+}
+
+/* ===== Easter-egg game (scripts/games/): the shell (.gm) around Desk Dash (runner.ts, styled inline). The Lights Out,
+   Keepy-uppy and Sticker Toss blocks further down belong to game modules kept on disk but not shipped (see shell.ts).
+   The shell is a fixed layer over the whole 404 (z 50): the game's root fills it, the HUD sits on top, and the
+   countdown / end card is a centred panel. Motion is transform and opacity only. */
+html:root .gm { position: fixed; inset: 0; z-index: 2500; background: var(--bg); color: var(--text); font-family: var(--font-display); overscroll-behavior: contain; }
+html:root .gm-root { position: fixed; inset: 0; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+html:root .gm-hud { position: fixed; top: 0; left: 0; right: 0; z-index: 3; display: flex; align-items: center; gap: 16px; padding: 10px 12px 10px 18px; font-size: 14px; pointer-events: none; }
+html:root .gm-hud[hidden], html:root .gm-panel[hidden] { display: none; }
+html:root .gm-hud-name { color: var(--muted); }
+html:root .gm-hud-score { font-size: 22px; font-weight: 700; color: var(--accent-ink); min-width: 2ch; }
+html:root .gm-hud-time { color: var(--text); }
+html:root .gm-x { margin-left: auto; pointer-events: auto; width: 44px; height: 44px; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); font-size: 18px; cursor: pointer; }
+html:root .gm-panel { position: fixed; inset: 0; z-index: 4; display: grid; place-items: center; padding: 16px; overflow-y: auto; }
+html:root .gm-card { position: relative; box-sizing: border-box; width: min(440px, 100%); padding: 26px 24px 22px; border-radius: 14px; background: var(--bg-2, var(--bg)); box-shadow: 0 18px 40px color-mix(in srgb, var(--shadow, #000) 60%, transparent); text-align: center; }
+html:root .gm-h { margin: 0 0 14px; font-size: 26px; font-weight: 700; letter-spacing: -.02em; }
+html:root .gm-stamp { position: absolute; top: -18px; right: -6px; padding: 6px 12px; border: 2px solid var(--accent); border-radius: 6px; color: var(--accent-ink); background: var(--bg); font-size: 13px; letter-spacing: .1em; text-transform: uppercase; transform: rotate(8deg); animation: gm-stamp .38s cubic-bezier(.2, 1.6, .4, 1) both; }
+@keyframes gm-stamp { from { opacity: 0; transform: rotate(8deg) scale(1.8); } to { opacity: 1; transform: rotate(8deg) scale(1); } }
+html:root .gm-end .gm-link { margin-top: 6px; }
+html:root .gm-link { min-height: 40px; border: 0; background: none; color: var(--muted); font-size: 13px; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+html:root .gm-blurb { margin: 0 0 8px; color: var(--muted); line-height: 1.45; }
+html:root .gm-num { font-size: 88px; font-weight: 800; line-height: 1.1; color: var(--accent-ink); }
+html:root .gm-kicker { margin: 0; color: var(--muted); font-size: 13px; letter-spacing: .06em; }
+html:root .gm-final { font-size: 72px; font-weight: 800; line-height: 1; color: var(--accent-ink); }
+html:root .gm-best { margin: 6px 0 16px; font-size: 13px; color: var(--text); }
+html:root .gm-form { display: flex; gap: 8px; margin: 0 0 14px; }
+html:root .gm-input { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--text) 25%, transparent); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; font-size: 16px; }
+html:root .gm-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+html:root .gm-saved { margin: 0 0 14px; font-size: 13px; color: var(--accent-ink); }
+/* the leaderboard: a taped paper receipt in the dark (Today / All-time tabs, top 3 + the rows around you) */
+html:root .gm-lb { position: relative; margin: 18px 0 22px; padding: 16px 16px 14px; text-align: left; background: var(--paper); color: var(--ink); border-radius: 2px; transform: rotate(-.6deg); box-shadow: 0 10px 22px color-mix(in srgb, var(--shadow, #000) 55%, transparent);}
+html:root .gm-lb::after { content: ''; position: absolute; left: 0; right: 0; bottom: -6px; height: 6px; background: linear-gradient(135deg, var(--paper) 50%, transparent 50%) 0 0 / 10px 6px repeat-x, linear-gradient(225deg, var(--paper) 50%, transparent 50%) 0 0 / 10px 6px repeat-x; }
+html:root .gm-panel > .gm-end { margin: auto; }
+html:root .gm-lb::before { content: ''; position: absolute; top: -10px; left: 50%; width: 84px; height: 22px; margin-left: -42px; background: url('../assets/tape/cream.webp') center / 100% 100% no-repeat; transform: rotate(-3deg); opacity: .92; }
+html:root .gm-tabs { display: flex; gap: 4px; margin: 2px 0 10px; border-bottom: 1px dashed color-mix(in srgb, var(--ink) 35%, transparent); }
+html:root .gm-tab { min-height: 36px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: var(--ink-2); font: inherit; font-size: 13px; letter-spacing: .04em; cursor: pointer; }
+html:root .gm-tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 700; }
+html:root .gm-tab:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+html:root .gm-board { margin: 0; padding: 0; list-style: none; font-size: 14px; line-height: 1.75; }
+html:root .gm-board li { display: grid; grid-template-columns: 4.2ch minmax(0, 1fr) auto; gap: 8px; padding: 0 6px; border-radius: 3px; }
+html:root .gm-b-rank { color: var(--ink-2); }
+html:root .gm-b-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+html:root .gm-b-score { text-align: right; font-variant-numeric: tabular-nums; }
+html:root .gm-board .is-me { background: color-mix(in srgb, var(--accent) 45%, transparent); font-weight: 700; color: var(--ink); }
+html:root .gm-board .is-ghost { background: none; outline: 1.5px dashed color-mix(in srgb, var(--ink) 55%, transparent); outline-offset: -2px; }
+html:root .gm-board .gm-gap { display: block; padding: 0; text-align: center; color: var(--ink-2); line-height: 1; }
+html:root .gm-board .gm-empty { display: block; color: var(--ink-2); }
+html:root .gm-board .is-climb { animation: gm-climb .55s cubic-bezier(.2, 1.3, .4, 1) both; }
+@keyframes gm-climb { from { opacity: 0; transform: translateY(46px); } to { opacity: 1; transform: none; } }
+html:root .gm-sum { margin-top: 10px; padding-top: 8px; border-top: 1px dashed color-mix(in srgb, var(--ink) 35%, transparent); font-size: 13px; }
+html:root .gm-sum:empty { display: none; }
+html:root .gm-sum p { margin: 0; line-height: 1.55; }
+html:root .gm-sum-rank { font-size: 15px; }
+html:root .gm-rank-num { display: inline-block; min-width: 2.5ch; font-size: 20px; font-variant-numeric: tabular-nums; }
+html:root .gm-sum-sub { color: var(--ink-2); }
+html:root .gm-sum-sub.is-hot { color: var(--ink); font-weight: 700; }
+html:root .gm-note { margin: 8px 0 0; font-size: 12px; color: var(--ink-2); }
+html:root .gm-note[hidden] { display: none; }
+html:root .gm-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+html:root .gm-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; font-size: 15px; text-decoration: none; cursor: pointer; }
+html:root .gm-btn:hover { color: var(--on-accent); filter: brightness(1.06); }
+html:root .gm-btn-2 { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 30%, transparent); }
+html:root .gm-btn-2:hover { color: var(--text); }
+html:root .gm-btn:disabled { opacity: .5; }
+/* a score pop that floats up and fades */
+html:root .gm-pop { position: absolute; z-index: 2; pointer-events: none; color: var(--accent-ink); font-weight: 700; font-size: 18px; white-space: nowrap; animation: gm-pop .45s ease-out both; }
+html:root .gm-pop.is-bad { color: #e98a7a; }
+html:root .gm-pop.is-big { font-size: 22px; animation-duration: .9s; }
+/* the HUD's next rival, and the "passed <name>!" stamp under it */
+html:root .gm-hud-next { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+html:root .gm-rival { position: fixed; top: 58px; left: 50%; z-index: 5; padding: 6px 14px; border: 2px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--accent-ink); font-size: 15px; font-weight: 700; letter-spacing: .04em; white-space: nowrap; pointer-events: none;
+  translate: -50% 0; animation: gm-rival 1.4s ease-out both; }
+@keyframes gm-rival { 0% { opacity: 0; transform: rotate(-4deg) scale(1.8); } 14% { opacity: 1; transform: rotate(-4deg) scale(1); } 75% { opacity: 1; transform: rotate(-4deg) scale(1); } 100% { opacity: 0; transform: rotate(-4deg) translateY(-14px) scale(1); } }
+@media (max-width: 520px) { html:root .gm-hud { gap: 10px; } html:root .gm-hud-name { display: none; } }
+@keyframes gm-pop { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-28px); } }
+
+/* Lights Out: stickers pop in the dark; the dark is the 404's spotlight gradient, following --mx / --my */
+html:root .gm-root.lo { background: var(--bg-2, var(--bg)); }
+html:root .lo-field { position: absolute; inset: 0; }
+html:root .lo-dark { position: absolute; inset: 0; z-index: 1; pointer-events: none; background: radial-gradient(circle clamp(130px, 18vw, 220px) at var(--mx, 50%) var(--my, 50%), transparent 30%, color-mix(in srgb, var(--bg) 88%, transparent) 100%); }
+html:root .lo-dark.is-coarse { background: radial-gradient(circle 150px at var(--mx, 50%) var(--my, 50%), transparent 30%, color-mix(in srgb, var(--bg) 68%, transparent) 100%); }
+html:root .lo-st { position: absolute; padding: 0; border: 0; background: none; cursor: pointer; opacity: 0; transform: rotate(var(--r)) scale(.3); transition: opacity .18s ease, transform .22s cubic-bezier(.2, 1.5, .4, 1); }
+html:root .lo-st img { display: block; width: 100%; height: auto; pointer-events: none; }
+html:root .lo-st.is-on { opacity: 1; transform: rotate(var(--r)) scale(1); }
+html:root .lo-st.is-gone { opacity: 0; transform: rotate(var(--r)) scale(.85); transition-duration: .28s; }
+html:root .lo-st.is-hit { opacity: 0; transform: rotate(var(--r)) scale(1.35); transition: opacity .3s ease, transform .3s ease-out; pointer-events: none; }
+html:root .lo-st.is-rm, html:root .lo-st.is-rm.is-on, html:root .lo-st.is-rm.is-gone, html:root .lo-st.is-rm.is-hit { transform: rotate(var(--r)); transition: opacity .25s ease; }
+
+/* Keepy-uppy */
+html:root .kp-floor { position: absolute; left: 0; right: 0; bottom: 0; height: 28px; border-top: 2px dashed color-mix(in srgb, var(--accent) 55%, transparent); }
+html:root .kp-st { position: absolute; left: 0; top: 0; height: auto; pointer-events: none; will-change: transform; }
+html:root .kp-st.is-down { opacity: .6; transition: opacity .3s; }
+html:root .kp-hint { position: absolute; left: 0; right: 0; top: 46%; margin: 0; text-align: center; color: var(--muted); font-size: 14px; pointer-events: none; }
+
+/* Sticker Toss */
+html:root .ts-me { position: absolute; left: 0; top: 0; pointer-events: none; }
+html:root .ts-me img { display: block; width: 100%; height: auto; }
+html:root .ts-ring { position: absolute; box-sizing: border-box; border: 2px dashed var(--accent); border-radius: 50%; opacity: .7; }
+html:root .ts-shelf { position: absolute; left: 50%; bottom: 14px; width: min(220px, 60vw); height: 6px; border-radius: 3px; transform: translateX(-50%); background: color-mix(in srgb, var(--text) 18%, transparent); }
+html:root .ts-st { position: absolute; left: 0; top: 0; height: auto; cursor: grab; touch-action: none; will-change: transform; }
+html:root .ts-st.is-held { cursor: grabbing; }
+html:root .ts-st.is-in, html:root .ts-st.is-out { opacity: 0; transition: opacity .3s ease; }
+@media (prefers-reduced-motion: reduce) {
+  html:root .gm-stamp { animation: none; }
+  html:root .gm-rival { animation: gm-fade-io 1.4s ease-out both; transform: rotate(-4deg); }
+  html:root .gm-board .is-climb { animation: gm-fade-in .4s ease-out both; }
+  html:root .gm-pop { animation: gm-fade .45s ease-out both; }
+}
+@keyframes gm-fade { from { opacity: 1; } to { opacity: 0; } }
+@keyframes gm-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes gm-fade-io { 0% { opacity: 0; } 15%, 75% { opacity: 1; } 100% { opacity: 0; } }

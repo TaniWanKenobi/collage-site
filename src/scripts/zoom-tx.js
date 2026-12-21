@@ -56,7 +56,7 @@ function parseTx(spec) {
 export function initTx(o) {
   var m = /[?&]tx=([\w+, -]+)/.exec(location.search);
   var name = 'object', stagger = false, last = {}, extra = {}, veil = null, objs = {};
-  var api = { name: name, stagger: stagger, z: VARIANTS.object.z, fin: VARIANTS.object.fin, fout: VARIANTS.object.fout, page: page, frame: frame, set: set };
+  var api = { name: name, stagger: stagger, z: VARIANTS.object.z, fin: VARIANTS.object.fin, fout: VARIANTS.object.fout, page: page, prep: prep, frame: frame, set: set };
   // Per page: an object builder may bring its own op window over the zoom / the flight, a longer flight and a
   // slower auto-scroll while it plays (zoom-tx-object.js signNote). Otherwise the variant's.
   api.zFor = function (k) { var b = objs[k]; return (b && b.z) || api.z; };
@@ -129,6 +129,8 @@ export function initTx(o) {
   function set(spec) { clear(); setup(spec); }
 
   // One page, one camera frame. op: 0 = collage piece, 1 = page fully in. w x h: the page's layout size.
+  // Before the camera frame's first style write: lets a transition that starts this frame do its layout reads first.
+  function prep(k, op) { var ob = objs[k]; if (ob && ob.prep) ob.prep(op); }
   function page(k, pg, cover, op, w, h, cs) {
     var e = ss(op), mid = op > 0 && op < 1, x = extra[k], ob = objs[k];
     // The cover stays solid under the incoming page (no muddy double exposure) and drops once it is hidden.

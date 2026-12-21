@@ -2,6 +2,7 @@
 // Desktop zoom experience: a tall scroll track with a sticky stage. The camera script (scripts/zoom-camera.js)
 // turns scroll position into a camera over the 1440x900 collage world and flies between pieces on click.
 import CollageWorld from './collage/CollageWorld.astro';
+import PillNav from './PillNav.astro';
 import { ORDER, NAMES, url } from '../lib/sections';
 interface Props { center?: 'globe' | 'printer' }
 const { center = 'globe' } = Astro.props;
@@ -14,6 +15,8 @@ const { center = 'globe' } = Astro.props;
       </div>
 
       <a href={url()} id="zm-home" style="position: absolute; left: 24px; top: 18px; z-index: 30; padding: 6px 14px; border-radius: 999px; background-color: color-mix(in srgb, var(--bg) 85%, transparent); color: var(--text); font-weight: 600; font-size: 18px; line-height: 1.4; text-decoration: none">Tanishq</a>
+
+      <PillNav />
 
       <nav id="zm-hud" class="dotstyle dotstyle-tooltip nv" data-nav="dockline" aria-label="Sections" style="position: absolute; right: calc(22px * var(--hud-k, 1)); top: 50%; transform: translateY(-50%) scale(var(--hud-k, 1)); transform-origin: right center; z-index: 30; display: flex; flex-direction: column; align-items: center">
         <span class="mono" id="hud-num" aria-hidden="true" style="font-size: 11px; color: var(--text); margin-bottom: 4px; text-shadow: 0 1px 2px color-mix(in srgb, var(--bg) 80%, transparent)">00</span>
@@ -55,8 +58,10 @@ const { center = 'globe' } = Astro.props;
 
 <script>
   import { initZoomCamera } from '../scripts/zoom-camera.js';
+  import { initA11yCamera } from '../scripts/a11y-camera';
   initZoomCamera();
-  // Section-nav look, chosen with ?nav=dots|frost|lens|drop|bubble|water|dock|dockline|goo|thread|odometer while we pick one
+  initA11yCamera();
+  // Section-nav look, chosen with ?nav=dots|frost|lens|drop|bubble|water|dock|dockline|goo|thread|odometer|pill while we pick one
   // (no ?nav= = dockline, "dock + thread", the default; the markup above already carries it for first paint).
   const hud = document.getElementById('zm-hud');
   // Bigger screens get a bigger nav: it scales with the collage (the camera's overview scale, min(w/1440, h/900)),
@@ -67,12 +72,12 @@ const { center = 'globe' } = Astro.props;
     addEventListener('resize', fit, { passive: true });
   }
   const navPick = new URLSearchParams(location.search).get('nav');
-  if (hud && navPick && /^(dots|frost|lens|drop|bubble|water|dock|goo|thread|dockline|odometer)$/.test(navPick)) hud.dataset.nav = navPick;
+  if (hud && navPick && /^(dots|frost|lens|drop|bubble|water|dock|goo|thread|dockline|odometer|pill)$/.test(navPick)) hud.dataset.nav = navPick;
   // Only Chromium draws an SVG filter as a backdrop; elsewhere "lens" falls back to frosted glass.
   const uaBrands = (navigator as Navigator & { userAgentData?: { brands: { brand: string }[] } }).userAgentData?.brands;
   if (hud && uaBrands?.some((b) => b.brand === 'Chromium')) hud.classList.add('lg-ok');
   // .nv (set before first paint) resets the glass rules that apply to every non-dots style for the four non-glass looks.
-  if (hud) hud.classList.toggle('nv', /^(dock|goo|thread|dockline|odometer)$/.test(hud.dataset.nav || ''));
+  if (hud) hud.classList.toggle('nv', /^(dock|goo|thread|dockline|odometer|pill)$/.test(hud.dataset.nav || ''));
   // The style's motion (scripts/nav-styles.ts; lens / water also load scripts/liquid-nav.ts). setNav also lets the
   // Looks picker switch the style live.
   if (hud) import('../scripts/nav-styles.ts').then((m) => m.setNav(hud, hud.dataset.nav || 'dockline'));

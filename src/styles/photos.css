@@ -21,6 +21,14 @@
   filter: drop-shadow(0 12px 24px color-mix(in srgb, var(--shadow) 50%, transparent));
   z-index: 1;
 }
+/* Baked shadow (scripts/blur-sprites.js polShadow, ?pph=0): at rest the CSS filter is off and a bitmap of the same shadow
+   sits behind the card; hovered / focused, the CSS shadow above takes over (and grows) while the bitmap fades out. */
+.pol.pol-baked:not(:hover, :focus-within) { filter: none; }
+.pol.pol-baked > .zsh { transition: opacity .28s ease; }
+.pol.pol-baked:is(:hover, :focus-within) > .zsh { opacity: 0; }
+/* the strips' own small shadows, baked into one layer over the card (?tsh=0): they do not change on hover */
+.pol.pol-tapes-baked > .tape { filter: none; }
+.pol.pol-tapes-baked > .zsh.zsh-front { opacity: 1; transition: none; }
 .pol.is-landscape.is-sm { --c: 4; --r: 3; }
 .pol.is-landscape.is-lg { --c: 6; --r: 5; }
 .pol.is-portrait.is-sm  { --c: 3; --r: 4; }
@@ -85,7 +93,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pol { transition: none; }
+  .pol, .pol.pol-baked > .zsh { transition: none; }
   .pol:hover, .pol:focus-within { transform: rotate(0deg); }
 }
 
