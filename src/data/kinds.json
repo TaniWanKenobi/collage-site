@@ -18,5 +18,9 @@
   {
     "verb": "automates",
     "label": "automations"
+  },
+  {
+    "verb": "organizes",
+    "label": "events"
   }
 ]
