@@ -10,6 +10,7 @@
 .proj-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; }
 
 .proj .proj-card { display: flex; flex-direction: column; gap: 8px; background: transparent; color: var(--text); box-shadow: none; }
+.proj .proj-card[hidden] { display: none; } /* the filter chips hide cards with [hidden]; the line above would beat global.css's rule */
 .proj .proj-card > h3 { margin: 0; font-weight: 600; font-size: 20px; line-height: 1.1; }
 .proj .proj-card > p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--muted); }
 .proj .proj-card > a { font-size: 12px; color: var(--accent-ink); overflow-wrap: anywhere; }
