@@ -2,24 +2,16 @@
 // Phone (<760px): the same collage as a static picture scaled to the screen, then every section stacked.
 import CollageWorld from './collage/CollageWorld.astro';
 import SectionFor from './sections/SectionFor.astro';
-import { ORDER, NAMES, url } from '../lib/sections';
+import { ORDER, url } from '../lib/sections';
 interface Props { center?: 'globe' | 'printer' }
 const { center = 'globe' } = Astro.props;
 ---
 <div class="only-phone">
   <div>
-    <!-- The page's heading, the bio line and a real section nav. The scaled collage below is a picture here: its pieces
-         are ~0.27x, so their focus rings drew under 1px and their text was unreadable (WCAG 2.4.7, 2.4.11, 1.4.4).
-         It keeps its taps (a tap on a piece still goes to its section) but leaves the Tab order and the
-         accessibility tree; this nav does that job. -->
-    <header class="ph-head">
-      <h1 class="ph-h1">Tanishq</h1>
-      <p class="ph-bio">11th grade in Bayonne, NJ. I build apps, tools, and small hardware projects.</p>
-      <nav aria-label="Sections" class="ph-nav mono">
-        {ORDER.map((k) => <a href={`#sec-${k}`} data-ph-sec={k}>{NAMES[k]}</a>)}
-      </nav>
+    <header style="display: flex; justify-content: space-between; align-items: center; padding: 14px 16px">
+      <span></span>
     </header>
-    <div aria-hidden="true" data-ph-picture style="position: relative; width: 100%; height: 62.5vw; overflow: hidden">
+    <div style="position: relative; width: 100%; height: 62.5vw; overflow: hidden">
       <div class="grain" id="ph-world" style="position: absolute; left: 0; top: 0; width: 1440px; height: 900px; overflow: hidden; transform-origin: 0 0; transform: scale(0.27); background-color: var(--bg)">
         <CollageWorld mode="phone" center={center} />
       </div>
@@ -28,33 +20,8 @@ const { center = 'globe' } = Astro.props;
       <div id={`sec-${k}`} style="border-top: 1px solid var(--line)"><SectionFor section={k} /></div>
     ))}
     <footer style="padding: 24px 16px; border-top: 1px solid var(--line)">
-      <a class="mono" href={url('text')} style="display: inline-flex; align-items: center; min-height: 44px; font-size: 14px">Text version of this site</a>
       <span class="mono" style="font-size: 12px; color: var(--muted)">© 2026 Tanishq</span>
       <span class="mono tape-credit" style="display: block; margin-top: 6px">Tape: <a href="https://www.figma.com/community/file/1244631822696699256/tape-collection-free">TAPE Collection FREE</a> by Artsem Pachabut, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span>
     </footer>
   </div>
 </div>
-
-<style>
-  .ph-head { padding: 16px 16px 12px; }
-  .ph-h1 { margin: 0; font-family: var(--font-display); font-size: 28px; font-weight: 800; letter-spacing: -0.02em; color: var(--text); }
-  .ph-bio { margin: 4px 0 12px; font-size: 16px; line-height: 1.4; color: var(--text); }
-  .ph-nav { display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; }
-  .ph-nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 999px; background: var(--bg-2); box-shadow: 0 0 0 1px var(--line); color: var(--text); text-decoration: none; }
-  .ph-nav a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-</style>
-<script>
-  // The scaled picture: out of the Tab order (aria-hidden is on its wrapper), taps still work.
-  document.querySelectorAll<HTMLElement>('[data-ph-picture] a[href], [data-ph-picture] button, [data-ph-picture] [tabindex], [data-ph-picture] iframe')
-    .forEach((el) => el.setAttribute('tabindex', '-1'));
-  // Section nav: move focus with the scroll, so Tab carries on inside the section (WCAG 2.4.3).
-  document.querySelectorAll<HTMLAnchorElement>('[data-ph-sec]').forEach((a) => a.addEventListener('click', (e) => {
-    const sec = document.getElementById('sec-' + a.dataset.phSec);
-    const h = sec?.querySelector<HTMLElement>('h2');
-    if (!sec || !h) return;
-    e.preventDefault();
-    if (!h.hasAttribute('tabindex')) h.setAttribute('tabindex', '-1');
-    sec.scrollIntoView({ block: 'start' });
-    h.focus({ preventScroll: true });
-  }));
-</script>

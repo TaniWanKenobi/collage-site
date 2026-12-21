@@ -50,7 +50,7 @@
 .prose li::marker { color: var(--accent-ink); }
 .prose blockquote { margin-left: 0; padding: 8px 0 8px 20px; border-left: 3px solid var(--accent); font-size: 21px; line-height: 1.2; color: var(--accent-ink); }
 .prose blockquote p { margin: 0; }
-.prose code { font-family: var(--font-mono); font-size: .86em; padding: .1em .35em; border-radius: 4px; background: var(--line); color: var(--text); } /* colour: was inherited, 4.25:1 on --line (WCAG 1.4.3) */
+.prose code { font-family: var(--font-mono); font-size: .86em; padding: .1em .35em; border-radius: 4px; background: var(--line); }
 .prose pre { padding: 20px 20px; border-radius: 8px; overflow-x: auto; font-size: 15px; line-height: 1.55; box-shadow: 0 14px 30px color-mix(in srgb, var(--shadow) 50%, transparent); }
 .prose pre code { padding: 0; background: none; font-size: inherit; }
 .prose img { max-width: 100%; height: auto; }

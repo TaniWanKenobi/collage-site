@@ -32,8 +32,7 @@ const NAV = [['projects', 'Work'], ['writing', 'Blog'], ['photos', 'Photos'], ['
     </nav>
   </div>
 )}
-{/* phone: the h1 is in PhoneCollage's header; the scaled picture is aria-hidden */}
-<Wordmark as="p" />
+<Wordmark as={desk ? 'p' : 'h1'} />
 <GlobeDisc mode={mode} empty={printer} />
 {printer && <Model3D id="ice3dp" kind={desk ? 'world' : 'poster'} fly="projects" fill={1.05} elev={16} azim={30} style="left: 478px; top: 192px; width: 420px; height: 450px; z-index: 2" />}
 <MePhoto />

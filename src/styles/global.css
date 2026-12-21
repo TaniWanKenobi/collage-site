@@ -124,10 +124,7 @@ html[data-edge="frame"] .ge-frame { display: block; }
 /* Phone (<760px) gets the static collage + stacked pages; desktop gets the zoom track. */
 .only-phone { display: none; }
 /* Keep in sync with STACKED_MQ in scripts/slot-view.js. */
-@media (max-width: 759.98px), (max-aspect-ratio: 17/20), (max-height: 500px) { .only-phone { display: block; } .only-desk { display: none; } }
-/* a11y: the fixed A/B, sound and Plain view buttons sit at the bottom left. On the stacked layout, room under the
-   footer so they never cover its last line, and scroll padding so a focused element is never scrolled under them (2.4.11). */
-@media (max-width: 759.98px), (max-aspect-ratio: 17/20), (max-height: 500px) { body { padding-bottom: 44px; } html { scroll-padding-bottom: 48px; } }
+@media (max-width: 759.98px), (max-aspect-ratio: 17/20) { .only-phone { display: block; } .only-desk { display: none; } }
 
 /* Collage pieces */
 .zp { position: absolute; z-index: 10; box-sizing: border-box; transform-origin: 50% 50%; }
@@ -243,7 +240,7 @@ a.zp { display: block; color: inherit; text-decoration: none; }
 .dotstyle-tooltip .hud-dot { position: absolute; inset: -6px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
 .dotstyle-tooltip .hud-dot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .dotstyle-tooltip .hud-tip { position: absolute; right: calc(100% + 16px); top: 50%; visibility: hidden; padding: 0 10px; white-space: nowrap; pointer-events: none; font-size: 11px; line-height: 2; background-color: var(--accent); color: var(--on-accent); opacity: 0; transform: translateX(-50%) translateY(-50%); transition: transform .3s ease, opacity .3s ease, visibility 0s .3s ease; }
-.dotstyle-tooltip .hud-tip b { font-weight: 700; opacity: .85; /* was .55: 2.61:1; .85 = 4.78:1 (WCAG 1.4.3) */ margin-right: 4px; }
+.dotstyle-tooltip .hud-tip b { font-weight: 700; opacity: .55; margin-right: 4px; }
 .dotstyle-tooltip .hud-tip::after { /* cssarrowplease.com, pointing right at the dot */ position: absolute; top: 50%; left: 99%; margin-top: -8px; width: 0; height: 0; border: 8px solid transparent; border-left-color: var(--accent); content: ''; pointer-events: none; }
 .dotstyle-tooltip li:has(.hud-dot[aria-current="true"]) { border-color: var(--accent); background-color: var(--accent); }
 .dotstyle-tooltip li:has(.hud-dot[aria-current="true"]) .hud-tip,

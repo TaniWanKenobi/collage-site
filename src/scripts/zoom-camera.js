@@ -746,9 +746,6 @@ export function initZoomCamera() {
     if (isPhone()) {
       var sec = document.getElementById('sec-' + initial);
       if (sec) sec.scrollIntoView();
-      // a11y: start keyboard and screen-reader focus at the section the link named, not the top of the page (2.4.3)
-      var sh = sec && sec.querySelector('h2');
-      if (sh) { if (!sh.hasAttribute('tabindex')) sh.setAttribute('tabindex', '-1'); sh.focus({ preventScroll: true }); }
     } else {
       jumpScroll(ORDER.indexOf(initial) + 0.5);
     }

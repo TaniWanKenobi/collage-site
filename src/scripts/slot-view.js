@@ -42,8 +42,7 @@ export function zoomDpr(cam, cssSize) {
 }
 
 /** Narrow or portrait screens get the stacked layout (static collage + stacked pages). Keep in sync with global.css. */
-// (max-height: 500px): landscape phones (812x375 etc.) get the stacked pages too; the desktop collage there drew ~5px text.
-export const STACKED_MQ = '(max-width: 759.98px), (max-aspect-ratio: 17/20), (max-height: 500px)';
+export const STACKED_MQ = '(max-width: 759.98px), (max-aspect-ratio: 17/20)';
 
 /** Stacked-layout and reduced-motion visitors keep the static fallbacks. */
 export function prefersStatic() {

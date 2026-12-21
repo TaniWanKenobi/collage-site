@@ -39,7 +39,7 @@ html.core2 .acc-item[data-current] .acc-dot::before { content: ''; position: abs
 .acc-kind--project { background: var(--bg); border-color: var(--accent); color: var(--accent-ink); }
 .acc-what { margin: 0; font-weight: 600; font-size: 22px; line-height: 1.25; letter-spacing: -0.01em; }
 .acc-what a { color: var(--text); text-decoration: underline; text-decoration-color: var(--deco); text-underline-offset: 4px; }
-.acc-detail { margin: 0; color: var(--muted); overflow-wrap: anywhere; } /* long URLs wrap at 320px (WCAG 1.4.10) */
+.acc-detail { margin: 0; color: var(--muted); }
 .acc-read { margin: 0; font-size: 12px; color: var(--deco); }
 .acc-note { margin: 4px 0 0; font-size: 15px; line-height: 1.4; color: var(--accent-ink); transform-origin: 0 50%; }
 
@@ -150,7 +150,7 @@ html:root .tl-now-what { font-size: 16px; font-weight: 600; line-height: 1.35; c
 html:root .tl-now[data-swap] :is(.tl-now-y, .tl-now-what) { animation: tl-swap .35s ease-out; }
 html:root .tl-me figcaption { display: none; }
 html:root .acc-item { transition: opacity .3s; }
-html:root .acc-list:has(> [data-active]) > .acc-item:not([data-active]) { opacity: .94; } /* was .45: dimmed text fell to ~3:1; .86 still left 4.26:1 (WCAG 1.4.3) */
+html:root .acc-list:has(> [data-active]) > .acc-item:not([data-active]) { opacity: .45; }
 html:root .acc-item[data-active] .acc-stub { color: var(--accent-ink); }
 html:root .acc-item[data-era-first]:not(:first-child) { margin-top: 14px; border-top: 1px solid var(--line); }
 @media (prefers-reduced-motion: reduce) {
@@ -182,7 +182,7 @@ html:root .acc-list { display: grid; grid-template-columns: minmax(0, 1fr); gap:
 html:root .acc-item { padding: 26px 0; }
 html:root .acc-item:first-child { padding-top: 8px; }
 html:root .acc-item[data-era-first]:not(:first-child) { margin-top: 0; }
-html:root .acc-list:has(> [data-active]) > .acc-item:not([data-active]) { opacity: .94; } /* was .62: 2.94-3.66:1; .86 still left 4.26:1 (WCAG 1.4.3) */
+html:root .acc-list:has(> [data-active]) > .acc-item:not([data-active]) { opacity: .62; }
 html:root .acc-card { padding: 0; row-gap: 6px; }
 html:root .acc-body { gap: 7px; }
 html:root .acc-what { font-family: var(--font-display); font-size: 24px; font-weight: 700; line-height: 1.15; letter-spacing: -0.015em; }
