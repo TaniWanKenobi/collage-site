@@ -16,7 +16,7 @@ interface Mark { el: HTMLElement; text: HTMLElement; key: 'best' | 'rival'; scor
 const game: Game = {
   id: 'runner',
   name: 'Desk Dash',
-  blurb: 'Tap or Space to jump the stickers. Hold to jump higher.',
+  blurb: 'Tap, Space or ↑ to jump the stickers. Hold to jump higher. Esc quits.',
   start(ctx: GameCtx) {
     const { root, reducedMotion: rm } = ctx;
     const W = innerWidth, H = innerHeight;
@@ -48,7 +48,7 @@ const game: Game = {
     me.style.cssText = `position:absolute;left:0;top:0;width:${RWp}px;height:${RHp}px;object-fit:contain;transform-origin:50% 100%;will-change:transform;z-index:2;`;
     const bestEl = label(best > 0 ? `best ${best}` : 'first run');
     bestEl.style.top = '104px'; // under the shell's "passed <name>!" stamp
-    const hint = label('tap or Space to jump · hold for higher');
+    const hint = label('tap, Space or ↑ to jump · hold for higher · Esc quits');
     hint.style.top = `${groundY + 34}px`;
     root.append(ruler, me, bestEl, hint);
 

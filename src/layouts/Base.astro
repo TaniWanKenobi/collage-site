@@ -11,6 +11,8 @@ const THEME_PRESETS = Object.fromEntries(PRESETS.map((p) => [p.name, paint(p.nam
 import '../styles/global.css';
 // A/B review tool (temporary): tests in src/data/ab.json, styles in styles/ab.css, behaviour in scripts/ab.ts.
 import '../styles/ab.css';
+// Plain view, the accessible theme (high contrast, system fonts, no motion); see styles/plain.css.
+import '../styles/plain.css';
 import abTests from '../data/ab.json';
 // models: the page opens on the collage with live 3D objects, so their .glb files are fetched (at the load event).
 interface Props { title?: string; description?: string; models?: boolean }
@@ -28,6 +30,23 @@ const ogImage = new URL(`${base}og.jpg`, Astro.site);
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <!-- Plain view (the accessible theme, styles/plain.css): on from ?plain=1 or localStorage 'a11y-plain', before first
+       paint. It also makes matchMedia answer prefers-reduced-motion as "reduce", so every script's own reduced-motion
+       path runs (camera jumps instead of flights, still shader, still favicon). It runs first so later scripts see it. -->
+  <script is:inline>
+    (function () {
+      var on = false, q = new URLSearchParams(location.search).get('plain');
+      try { if (q === '1' || q === '0') localStorage.setItem('a11y-plain', q); on = localStorage.getItem('a11y-plain') === '1'; } catch (e) { on = q === '1'; }
+      if (!on) return;
+      document.documentElement.setAttribute('data-plain', '');
+      var mm = window.matchMedia.bind(window);
+      window.matchMedia = function (s) {
+        return mm(String(s)
+          .replace(/\(\s*prefers-reduced-motion\s*:\s*no-preference\s*\)/g, '(max-width: 0px)')
+          .replace(/\(\s*prefers-reduced-motion\s*(:\s*reduce\s*)?\)/g, '(min-width: 0px)'));
+      };
+    })();
+  </script>
   <!-- A/B: pick each test's variant before first paint. Priority: ?ab-<id>=a|b, then ?ab=a|b (all tests), then localStorage, then "a". -->
   <script is:inline define:vars={{ abIds }}>
     (function () {
@@ -144,9 +163,19 @@ const ogImage = new URL(`${base}og.jpg`, Astro.site);
        to the first visible [data-skip-target] (an open section page's title, the collage's intro heading), else to
        <main>, with preventScroll: on the desktop collage the window's scroll position drives the camera, so a plain
        #anchor jump would fly it somewhere else. -->
-  <a class="skip-link" href="#main" data-skip-link>Skip to content</a>
+  <nav aria-label="Skip links" class="skip-links">
+    <a class="skip-link" href="#main" data-skip-link>Skip to content</a>
+    <!-- second skip link: the whole site as one plain page (pages/text.astro) -->
+    {!Astro.url.pathname.replace(/\/$/, '').endsWith('/text') && <a class="skip-link" href={`${base}text`}>Text version of this site</a>}
+  </nav>
   <script is:inline>
-    document.querySelector('[data-skip-link]').addEventListener('click', function (e) {
+    // the href names the page's real <main> (the collage's is #zm-root), so the link works without this script too
+    var sk = document.querySelector('[data-skip-link]');
+    document.addEventListener('DOMContentLoaded', function () {
+      var mn = document.querySelector('main');
+      if (mn) { if (!mn.id) mn.id = 'main'; sk.setAttribute('href', '#' + mn.id); }
+    });
+    sk.addEventListener('click', function (e) {
       var vis = function (el) { return el && el.getClientRects().length && !el.closest('[aria-hidden="true"], [inert]'); };
       var t = [].slice.call(document.querySelectorAll('[data-skip-target]')).filter(vis)[0] || document.querySelector('main');
       if (!t) return;
@@ -181,6 +210,25 @@ const ogImage = new URL(`${base}og.jpg`, Astro.site);
     document.querySelectorAll('.ab-toggle').forEach((t) => ['pointerenter', 'focus', 'pointerdown', 'click'].forEach((ev) => t.addEventListener(ev, looks, { once: true, passive: true })));
   </script>
   <!-- ?bg=<name>|flat: shader background (scripts/shader-bg.ts); no param = ripple (for now). -->
+  <!-- Plain view toggle (WCAG + Hack Club #meta baseline: a persistent accessible theme). Reloads so the theme and
+       the reduced-motion answer apply from first paint. sound.ts places it right of the sound toggle. -->
+  <button type="button" class="plain-toggle" aria-pressed="false" data-plain-toggle>Plain view <span data-state aria-hidden="true">off</span></button>
+  <script is:inline>
+    (function () {
+      var b = document.querySelector('[data-plain-toggle]'), on = document.documentElement.hasAttribute('data-plain');
+      b.setAttribute('aria-pressed', String(on));
+      b.querySelector('[data-state]').textContent = on ? 'on' : 'off';
+      b.title = on ? 'Plain view is on: high contrast, system fonts, no motion (click to turn off)' : 'Plain view: high contrast, system fonts, no motion';
+      b.addEventListener('click', function () {
+        var next = on ? '0' : '1', u = new URL(location.href);
+        u.searchParams.delete('plain');
+        try { localStorage.setItem('a11y-plain', next); } catch (e) { if (next === '1') u.searchParams.set('plain', '1'); }
+        try { sessionStorage.setItem('a11y-plain-focus', '1'); } catch (e) {}
+        if (u.href === location.href) location.reload(); else location.replace(u.href);
+      });
+      try { if (sessionStorage.getItem('a11y-plain-focus')) { sessionStorage.removeItem('a11y-plain-focus'); b.focus({ preventScroll: true }); } } catch (e) {}
+    })();
+  </script>
   <script>import('../scripts/shader-bg');</script>
   <!-- ?theme=<preset|custom:HEX-HEX-HEX>: colour theme (scripts/theme.ts); no param (or one naming no theme) = THEME_DEF. -->
   <script>import('../scripts/theme'); // always: the default theme (olive, for now) is a theme too</script>

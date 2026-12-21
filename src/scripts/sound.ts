@@ -430,8 +430,13 @@ function init() {
     const ab = document.querySelector('.ab-toggle');
     const r = ab ? ab.getBoundingClientRect() : null;
     btn.style.left = (r && r.width ? Math.round(r.right + 8) : 10) + 'px';
+    // the Plain view toggle (layouts/Base.astro) sits just right of this one
+    const plain = document.querySelector<HTMLElement>('.plain-toggle');
+    if (plain) plain.style.left = Math.round(btn.getBoundingClientRect().right + 8) + 'px';
   };
-  document.body.appendChild(btn);
+  // DOM order = visual order (A/B, sound, Plain view), so Tab follows the row (WCAG 2.4.3)
+  const plainBtn = document.querySelector('.plain-toggle');
+  if (plainBtn) plainBtn.before(btn); else document.body.appendChild(btn);
   place();
   window.addEventListener('resize', place, { passive: true });
 

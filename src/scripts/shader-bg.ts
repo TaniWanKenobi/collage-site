@@ -414,6 +414,6 @@ function whenGpuQuiet(go: () => void) {
   if (document.readyState === 'complete') begin(); else window.addEventListener('load', begin, { once: true });
 }
 // (Skipped if the Looks picker or "lite:on" already chose a background in the meantime.)
-const first = () => req ? undefined : setBg(bgParam === null && document.documentElement.hasAttribute('data-lite') ? '' : pickBg(bgParam)).catch(() => {});
+const first = () => req ? undefined : setBg(bgParam === null && (document.documentElement.hasAttribute('data-lite') || document.documentElement.hasAttribute('data-plain')) ? '' : pickBg(bgParam)).catch(() => {});
 if (BGI && !document.hidden) whenGpuQuiet(first); else first();
 window.addEventListener('lite:on', () => { if (bgParam === null) setBg('').catch(() => {}); });

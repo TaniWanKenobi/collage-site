@@ -1,0 +1,41 @@
+---
+// Text version (/text): every section of the site on one plain page, in reading order, with no collage, camera or 3D.
+// For screen readers, reader view, keyboard users, text-only browsers and slow devices (Hack Club #meta baseline:
+// "reader-view friendly"). It renders the same section components as the collage and the phone stack, so the facts
+// stay in one place. Linked from the skip links on every page and from the phone footer.
+import Base from '../layouts/Base.astro';
+import SectionFor from '../components/sections/SectionFor.astro';
+import site from '../data/site.json';
+import { ORDER, NAMES, url } from '../lib/sections';
+---
+<Base title="Text version · Tanishq" description="Tanishq's site as one plain text page: projects, accomplishments, photos, blog, places, guestbook and contact.">
+  <div class="tv">
+    <header class="tv-head">
+      <p class="mono tv-crumb"><a href={url('')}>← the collage version</a></p>
+      <h1>Tanishq</h1>
+      <p class="tv-bio">11th grade in Bayonne, NJ. I build apps, tools, and small hardware projects.</p>
+      {site.bioLong.map((p) => <p class="tv-bio-long">{p}</p>)}
+      <nav aria-label="On this page" class="tv-toc">
+        <ul>{ORDER.map((k) => <li><a href={`#tv-${k}`}>{NAMES[k]}</a></li>)}</ul>
+      </nav>
+    </header>
+    <main id="main">
+      {ORDER.map((k) => (
+        <section id={`tv-${k}`} aria-label={NAMES[k]} class="tv-sec"><SectionFor section={k} /></section>
+      ))}
+    </main>
+    <footer class="tv-foot mono">© 2026 Tanishq</footer>
+  </div>
+</Base>
+
+<style>
+  .tv { max-width: 980px; margin: 0 auto; padding: 24px 20px 64px; color: var(--text); font-family: var(--font-display); }
+  .tv-crumb { margin: 0 0 16px; font-size: 14px; }
+  .tv-head h1 { margin: 0; font-size: 40px; font-weight: 800; letter-spacing: -0.02em; }
+  .tv-bio { margin: 8px 0 0; font-size: 20px; line-height: 1.45; }
+  .tv-bio-long { margin: 12px 0 0; max-width: 68ch; font-size: 17px; line-height: 1.6; }
+  .tv-toc ul { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 20px 0 0; padding: 0; list-style: none; font-size: 16px; }
+  .tv-toc a { display: inline-flex; align-items: center; min-height: 44px; }
+  .tv-sec { border-top: 1px solid var(--line); margin-top: 32px; }
+  .tv-foot { margin-top: 48px; font-size: 13px; color: var(--muted); }
+</style>

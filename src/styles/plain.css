@@ -1,0 +1,51 @@
+/* Plain view (html[data-plain]): the site's accessible theme. Turned on by the "Plain view" button at the bottom left
+   (or ?plain=1, off with ?plain=0) and kept in localStorage 'a11y-plain', so it stays on between visits. The head
+   script in layouts/Base.astro sets the attribute before first paint and makes matchMedia report
+   prefers-reduced-motion: reduce, so every script's own reduced-motion path runs (camera flights become jumps, the
+   shader background draws one still frame or none, the favicon stops). This file does the rest:
+   - high contrast: every text role >= 7:1 on its background (measured; see the a11y report), hairlines >= 3:1;
+   - plain fonts: the system UI font for everything, a system monospace for code;
+   - no motion: no CSS animations or transitions, no smooth scrolling;
+   - nothing dimmed: the 404 spotlight is gone and half-faded labels are drawn at full strength;
+   - links in text are underlined, and focus rings are thicker.
+   The colour vars beat the theme's inline style on <html> because these are !important. */
+html[data-plain] {
+  --bg: #101014 !important; --bg-2: #1B1B22 !important; --line: #8C8C99 !important; --shadow: #000 !important;
+  --surface: #D5DCDA !important; --surface-deep: #B9C2C0 !important; --deco: #E8E8E8 !important;
+  --accent: #B9E6A8 !important; --accent-ink: #B9E6A8 !important; --on-accent: #000 !important;
+  --text: #FFFFFF !important; --muted: #E2E2E2 !important; --on-surface: #000 !important;
+  --paper: #FFFFFF !important; --ink: #000 !important; --ink-2: #2A2A2A !important; --ink-surface: #333A38 !important;
+  --font-display: system-ui, 'Segoe UI', Roboto, Arial, sans-serif !important;
+  --font-mono: ui-monospace, Consolas, 'Courier New', monospace !important;
+  --font-hand: var(--font-display) !important;
+  scroll-behavior: auto !important;
+}
+html[data-plain] body { font-family: var(--font-display); }
+/* the few rules that name a font instead of using the vars */
+html[data-plain] .leaflet-container, html[data-plain] .leaflet-tooltip, html[data-plain] .spot-title,
+html[data-plain] .spot-facade { font-family: var(--font-display) !important; }
+
+/* no motion */
+html[data-plain] *, html[data-plain] *::before, html[data-plain] *::after {
+  animation: none !important; transition: none !important; scroll-behavior: auto !important;
+}
+/* the shader background (scripts/shader-bg.ts starts flat in plain view; this covers a canvas made before) */
+html[data-plain] #bg-gl { display: none !important; }
+
+/* nothing dimmed */
+html:root[data-plain] .nf::after { display: none !important; }
+html[data-plain] .pbi > .pbi-tab, html[data-plain] .hud-tip b, html[data-plain] .snd-toggle { opacity: 1 !important; }
+html[data-plain] .acc-item { opacity: 1 !important; }
+
+/* links and focus */
+html[data-plain] .prose a, html[data-plain] .zs-body p a, html[data-plain] main p a { text-decoration: underline !important; text-underline-offset: 3px; }
+html[data-plain] :focus-visible { outline: 3px solid var(--text) !important; outline-offset: 3px !important; box-shadow: 0 0 0 6px #000 !important; }
+
+/* The toggle itself (shown in both views). Bottom left, right of the sound toggle (sound.ts places it). */
+.plain-toggle { position: fixed; left: 120px; bottom: 8px; z-index: 2000; display: inline-flex; align-items: center; gap: 6px;
+  min-height: 24px; padding: 0 8px; border: 0; border-radius: 6px; background-color: var(--bg); color: var(--text);
+  font-family: var(--font-mono); font-size: 12px; cursor: pointer; }
+.plain-toggle:hover { background-color: var(--line); }
+.plain-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.plain-toggle [data-state] { color: var(--accent-ink); }
+html[data-plain] .plain-toggle { outline: 1px solid var(--line); }

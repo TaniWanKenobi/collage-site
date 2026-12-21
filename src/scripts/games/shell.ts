@@ -25,7 +25,7 @@ export interface ShellOpts {
 }
 
 export const GAMES: { id: string; name: string; blurb: string }[] = [
-  { id: 'runner', name: 'Desk Dash', blurb: 'Tap or Space to jump the stickers. Hold to jump higher.' },
+  { id: 'runner', name: 'Desk Dash', blurb: 'Tap, Space or ↑ to jump the stickers. Hold to jump higher. Esc quits.' },
 ];
 const GAME = GAMES[0].id;
 

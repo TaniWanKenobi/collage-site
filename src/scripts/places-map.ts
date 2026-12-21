@@ -126,6 +126,9 @@ async function init(el: HTMLElement) {
     m.bindTooltip(p.name, { direction: 'top', offset: [0, -12], className: 'places-tip' });
     m.on('click', () => { open(p); post(p, m.getElement() || null); });
     if (p.placeholder) m.getElement()?.setAttribute('data-ph', '');
+    // a11y: a pin reached by Tab may be outside the map's view; bring it in and show its name, like a hover (2.4.7, 2.4.11)
+    m.getElement()?.addEventListener('focus', () => { map.panInside(m.getLatLng(), { padding: [48, 48], animate: false }); m.openTooltip(); });
+    m.getElement()?.addEventListener('blur', () => m.closeTooltip());
     pins[p.id] = m;
   }
   // A dashed arc from home to each place, with a small plane glyph at its peak (a few SVG paths; styles/places.css).
