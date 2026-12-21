@@ -1,8 +1,16 @@
 ---
 // Not-found page. Cloudflare Pages (and GitHub Pages) serve dist/404.html for any missing path.
-// A taped paper note in the collage style, with the cut-out photo and links back into the site.
+// The cut-out photo behind a giant "404" on a dark page lit by a spotlight that follows the pointer, with the collage's
+// stickers floating above it: grab, drag and fling them. Styles: styles/404.css (over the scoped base styles below).
 import Base from '../layouts/Base.astro';
 import { url } from '../lib/sections';
+import '../styles/404.css';
+// the collage's own stickers (their default-theme bakes)
+import book from '../assets/collage/book-shadow-def.webp';
+import cassette from '../assets/collage/cassette-shadow-def.webp';
+import trophy from '../assets/collage/trophy-shadow-def.webp';
+const STICKERS = [book, cassette, trophy, cassette, book, trophy];
+const KINDS = ['book', 'cassette', 'trophy', 'cassette', 'book', 'trophy'];
 const img = (f: string) => `${import.meta.env.BASE_URL.replace(/\/$/, '')}/${f}`;
 const LINKS = [
   ['projects/', 'Projects'],
@@ -13,6 +21,10 @@ const LINKS = [
 ---
 <Base title="Page not found · Tanishq" description="This page isn't on the collage. Head back to the home page.">
 <main class="nf">
+  <div class="nf-stickers" aria-hidden="true">
+    {STICKERS.map((st, i) => <img class={`nf-st nf-st-${i + 1}`} data-kind={KINDS[i]} src={st.src} alt="" width={st.width} height={st.height} loading="lazy" decoding="async" draggable="false" />)}
+  </div>
+  <span class="nf-big" aria-hidden="true">404</span>
   <div class="nf-note">
     <span aria-hidden="true" class="tape t-purple" style="top: -14px; left: 50%; width: 120px; transform: translateX(-50%) rotate(-3deg)"></span>
     <p class="mono nf-code">404 · torn out</p>
@@ -29,6 +41,169 @@ const LINKS = [
     <img src={img('tanishq-grape-cut-def.png')} alt="" width="288" height="530" decoding="async">
   </picture>
 </main>
+<script is:inline>
+  // The pointer's position, for the spotlight in styles/404.css; then the stickers' drag / fling physics.
+  (function () {
+    var nf = document.querySelector('.nf');
+    if (!nf) return;
+    var light = function (x, y) { nf.style.setProperty('--mx', x + 'px'); nf.style.setProperty('--my', y + 'px'); };
+    addEventListener('pointermove', function (e) { light(e.clientX, e.clientY); }, { passive: true });
+    // on touch the light jumps to the finger and keeps following it, even once the browser takes the gesture to scroll
+    addEventListener('pointerdown', function (e) { light(e.clientX, e.clientY); }, { passive: true });
+    addEventListener('touchmove', function (e) { var t = e.touches[0]; if (t) light(t.clientX, t.clientY); }, { passive: true });
+
+    // Grab, drag and fling the stickers. Each one moves through --px / --py / --pa (the CSS translate / rotate
+    // properties, on top of its CSS drift). rAF runs only while a sticker is held or still flying, then stops.
+    var rm = matchMedia('(prefers-reduced-motion: reduce)');
+    var items = [], raf = 0, last = 0, onFly = null;
+    var clamp = function (v, m) { return v < -m ? -m : v > m ? m : v; };
+    var put = function (s) { var st = s.el.style; st.setProperty('--px', s.x.toFixed(1) + 'px'); st.setProperty('--py', s.y.toFixed(1) + 'px'); st.setProperty('--pa', s.a.toFixed(2) + 'deg'); };
+    function tick(t) {
+      var dt = Math.min(32, Math.max(1, t - last)), k = dt / 16.67, any = false;
+      last = t;
+      items.forEach(function (s) {
+        if (s.held) {
+          // velocity in px/ms, smoothed; holding still lets it fall to 0, so a slow release just drops
+          s.vx = s.vx * .6 + (s.tx - s.x) / dt * .4; s.vy = s.vy * .6 + (s.ty - s.y) / dt * .4;
+          s.x = s.tx; s.y = s.ty;
+          if (!rm.matches) s.a += (s.a0 + clamp(s.vx * 10, 14) - s.a) * Math.min(1, .2 * k);
+          put(s); any = true; return;
+        }
+        if (!s.live) return;
+        s.x += s.vx * dt; s.y += s.vy * dt; s.a += s.va * dt;
+        var f = Math.pow(.94, k); s.vx *= f; s.vy *= f; s.va *= Math.pow(.95, k);
+        // bounce off the viewport edges (box measured when grabbed)
+        var l = s.bx + s.x, tp = s.by + s.y, W = innerWidth, H = innerHeight;
+        if (l < 0) { s.x = -s.bx; s.vx = Math.abs(s.vx) * .65; s.va *= -.7; }
+        else if (l + s.w > W) { s.x = W - s.w - s.bx; s.vx = -Math.abs(s.vx) * .65; s.va *= -.7; }
+        if (tp < 0) { s.y = -s.by; s.vy = Math.abs(s.vy) * .65; s.va *= -.7; }
+        else if (tp + s.h > H) { s.y = H - s.h - s.by; s.vy = -Math.abs(s.vy) * .65; s.va *= -.7; }
+        if (Math.abs(s.vx) + Math.abs(s.vy) < .02 && Math.abs(s.va) < .005) { s.live = false; s.a0 = s.a; s.el.classList.remove('is-live'); }
+        else any = true;
+        put(s);
+        if (onFly) onFly(s);
+      });
+      raf = any ? requestAnimationFrame(tick) : 0;
+    }
+    var run = function () { if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); } };
+    nf.querySelectorAll('.nf-st').forEach(function (el) {
+      var s = { el: el, x: 0, y: 0, a: 0, a0: 0, tx: 0, ty: 0, vx: 0, vy: 0, va: 0, held: false, live: false, ox: 0, oy: 0, sx: 0, sy: 0, t0: 0, moved: 0 };
+      items.push(s);
+      el.addEventListener('pointerdown', function (e) {
+        if (e.button > 0) return;
+        e.preventDefault();
+        try { el.setPointerCapture(e.pointerId); } catch (_) {}
+        var r = el.getBoundingClientRect();
+        // bounds: the box when grabbed, padded so a sticker that lands turned (and keeps drifting) stays on screen
+        var m = Math.min(r.width, r.height) * .22;
+        s.bx = r.left - s.x - m; s.by = r.top - s.y - m; s.w = r.width + 2 * m; s.h = r.height + 2 * m;
+        s.ox = e.clientX - s.x; s.oy = e.clientY - s.y; s.sx = e.clientX; s.sy = e.clientY; s.t0 = e.timeStamp; s.moved = 0;
+        s.tx = s.x; s.ty = s.y; s.vx = s.vy = s.va = 0; s.a0 = s.a;
+        s.held = s.live = true;
+        el.classList.add('is-held', 'is-live');
+        run();
+      });
+      el.addEventListener('pointermove', function (e) {
+        if (!s.held) return;
+        s.tx = e.clientX - s.ox; s.ty = e.clientY - s.oy;
+        s.moved = Math.max(s.moved, Math.abs(e.clientX - s.sx) + Math.abs(e.clientY - s.sy));
+      });
+      var drop = function (e) {
+        if (!s.held) return;
+        s.held = false;
+        el.classList.remove('is-held');
+        var tap = e.type === 'pointerup' && s.moved < 6 && e.timeStamp - s.t0 < 350;
+        if (rm.matches || tap || e.type !== 'pointerup') {
+          // dropped in place, but never left outside the viewport
+          s.x = Math.min(Math.max(s.x, -s.bx), innerWidth - s.w - s.bx); s.y = Math.min(Math.max(s.y, -s.by), innerHeight - s.h - s.by);
+          s.vx = s.vy = s.va = 0; s.live = false; s.a0 = s.a; el.classList.remove('is-live'); put(s);
+        }
+        else { s.vx = clamp(s.vx, 4); s.vy = clamp(s.vy, 4); s.va = clamp(s.vx * .08, .4); run(); }
+        // a tap: a small squish and pop (the scale property only)
+        if (tap && !rm.matches && el.animate) el.animate([{ scale: '1' }, { scale: '1.2 .86' }, { scale: '.94 1.08' }, { scale: '1' }], { duration: 360, easing: 'ease-out' });
+      };
+      el.addEventListener('pointerup', drop);
+      el.addEventListener('pointercancel', drop);
+      el.addEventListener('lostpointercapture', drop);
+    });
+
+    // ==== EASTER-EGG GAME HOOK ====
+    // The trigger for the 404 game, Desk Dash (scripts/games/). Fling a sticker hard into the cut-out photo (only counts above a
+    // speed, px/ms, checked each frame while a sticker flies via `onFly` in tick; with reduced motion, dropping one on the photo), or
+    // type "play" anywhere on the page.
+    // Either one shakes the "404", scatters the stickers and fires `nf:play`; the module script below the page loads the
+    // games shell on that event only, so the 404 itself stays light; it goes straight into Desk Dash (no chooser).
+    // ?game=runner opens it straight away (testing).
+    var me = nf.querySelector('.nf-me'), big = nf.querySelector('.nf-big'), meR = null, fired = false;
+    var minSpeed = function () { return innerWidth < 600 ? .8 : 1.1; }; // px/ms; phones fling over shorter distances
+    var measure = function () { var r = me && me.getBoundingClientRect(); meR = r && r.width ? { l: r.left + r.width * .12, r: r.right - r.width * .12, t: r.top + r.height * .08, b: r.bottom - r.height * .05 } : null; };
+    nf.addEventListener('pointerdown', measure, { capture: true, passive: true });
+    addEventListener('nf:games-closed', function () { fired = false; });
+    function trigger() {
+      if (fired) return;
+      fired = true;
+      if (!rm.matches) {
+        if (big && big.animate) big.animate([{ translate: '0 0' }, { translate: '-10px 2px' }, { translate: '9px -3px' }, { translate: '-6px 1px' }, { translate: '4px 0' }, { translate: '0 0' }], { duration: 420, easing: 'ease-out' });
+        // scatter: every sticker gets a kick away from the middle (bounds measured now, like a grab)
+        items.forEach(function (s) {
+          if (s.held) return;
+          var r = s.el.getBoundingClientRect(), m = Math.min(r.width, r.height) * .22;
+          s.bx = r.left - s.x - m; s.by = r.top - s.y - m; s.w = r.width + 2 * m; s.h = r.height + 2 * m;
+          var dx = r.left + r.width / 2 - innerWidth / 2, dy = r.top + r.height / 2 - innerHeight / 2, d = Math.hypot(dx, dy) || 1;
+          s.vx = dx / d * (1.5 + Math.random()); s.vy = dy / d * (1.5 + Math.random()); s.va = (Math.random() - .5) * .5;
+          s.live = true; s.el.classList.add('is-live');
+        });
+        run();
+      }
+      setTimeout(function () { dispatchEvent(new CustomEvent('nf:play')); }, rm.matches ? 0 : 550);
+    }
+    onFly = function (s) {
+      if (fired || s.held || !meR || Math.hypot(s.vx, s.vy) < minSpeed()) return;
+      var cx = s.bx + s.x + s.w / 2, cy = s.by + s.y + s.h / 2;
+      if (cx > meR.l && cx < meR.r && cy > meR.t && cy < meR.b) trigger();
+    };
+    // reduced motion: stickers don't fly, so dropping one onto the photo counts instead
+    nf.addEventListener('pointerup', function () {
+      if (!rm.matches || fired || !meR) return;
+      items.forEach(function (s) {
+        if (!s.held || s.bx == null) return;
+        var cx = s.bx + s.tx + s.w / 2, cy = s.by + s.ty + s.h / 2;
+        if (cx > meR.l && cx < meR.r && cy > meR.t && cy < meR.b) trigger();
+      });
+    }, true);
+    // the quiet keyboard way in: type "play" (not while typing in a field)
+    var typed = '';
+    addEventListener('keydown', function (e) {
+      var t = e.target;
+      if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey || (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))) return;
+      typed = (typed + e.key.toLowerCase()).slice(-4);
+      if (typed === 'play') { typed = ''; trigger(); }
+    });
+    // ==== end of game hook ====
+  })();
+</script>
+<script>
+  // The games shell (scripts/games/shell.ts) loads only when the trigger above fires, or with ?game=runner.
+  const open = (game: string | null, found: boolean) => {
+    const nf = document.querySelector('.nf');
+    if (!nf) return;
+    const seen = new Set<string>();
+    const stickers = [...nf.querySelectorAll<HTMLImageElement>('.nf-st')].flatMap((el) => {
+      const kind = el.dataset.kind as 'book' | 'cassette' | 'trophy';
+      if (seen.has(kind)) return [];
+      seen.add(kind);
+      return [{ src: el.currentSrc || el.src, w: el.naturalWidth || +el.getAttribute('width')!, h: el.naturalHeight || +el.getAttribute('height')!, kind }];
+    });
+    const meImg = nf.querySelector<HTMLImageElement>('.nf-me img');
+    const home = nf.querySelector<HTMLAnchorElement>('.nf-home')?.href ?? '/';
+    import('../scripts/games/shell').then(({ openGames }) =>
+      openGames({ stickers, me: meImg?.currentSrc || meImg?.src || '', home, game, found, onClose: () => dispatchEvent(new CustomEvent('nf:games-closed')) }),
+    );
+  };
+  addEventListener('nf:play', () => open(null, true));
+  const g = new URLSearchParams(location.search).get('game');
+  if (g === 'runner') open(g, false);
+</script>
 </Base>
 
 <style>

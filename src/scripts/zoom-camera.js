@@ -4,7 +4,7 @@
 import { STACKED_MQ } from './slot-view.js';
 import { initTx } from './zoom-tx.js';
 import { initHoverPreview } from './hover-preview.js';
-import { warmTransitions, warmPage } from './gpu-warm.js';
+import { warmTransitions, warmPage, warmPages } from './gpu-warm.js';
 import { initBlurSprites } from './blur-sprites.js';
 import { initTaglineHalo } from './tagline-halo.js';
 
@@ -56,7 +56,9 @@ export function initZoomCamera() {
   var lerp = function (a, b, t) { return a + (b - a) * t; };
   var easeIO = function (t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
   var easeOut = function (t) { return 1 - Math.pow(1 - t, 3); };
-  var reduce = function () { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); };
+  // One live MediaQueryList, read per frame (was a new matchMedia() per call, and scroll smoothing calls it every frame).
+  var reduceMq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  var reduce = function () { return !!(reduceMq && reduceMq.matches); };
   // Stacked (phone) layout: narrow or portrait screens. Same query as the CSS (.only-phone / .only-desk).
   var stackedMq = window.matchMedia(STACKED_MQ);
   var isPhone = function () { return stackedMq.matches; };
@@ -201,6 +203,8 @@ export function initZoomCamera() {
 
   function applyCam(c) {
     cur = c;
+    // Reads first: a page transition starting this frame measures before the camera writes anything (zoom-tx prep).
+    if (TX && TX.prep) ORDER.forEach(function (k) { var op = c.ops[k] || 0; TX.prep(k, HP ? HP.op(k, op) : op); });
     if (put(world, 'transform', 'translate(' + f(vw / 2) + 'px, ' + f(stageH / 2) + 'px) scale(' + f(c.s) + ') rotate(' + f(-c.r) + 'deg) translate(' + f(-c.cx) + 'px, ' + f(-c.cy) + 'px)', 'world') && cur0) worldMoved(c.s);
     cur0 = true;
     ORDER.forEach(function (k) {
@@ -646,17 +650,37 @@ export function initZoomCamera() {
     // ?warmlog=1: a log of the warm-up (start / done / abort per page and for the sheet), for measuring only.
     var WL = /[?&]warmlog=1/.test(location.search) ? (window.__warmLog = []) : null;
     var log = function (m) { if (WL) WL.push([Math.round(performance.now()), m]); };
+    // ?wni=0 turns off: the GPU warm-up sheet waits until there has been no input for WNI_MS. Its program compiles
+    // freeze the screen for a moment; with nobody pointing, scrolling or typing, nobody sees it.
+    var WNI = !/[?&]wni=0(&|$)/.test(location.search), WNI_MS = 1500, lastIn = -1e9;
+    var WPI = !/[?&]wpi=0(&|$)/.test(location.search);
+    // ?wgn=1: the gentle early warm-up. The same one-page-at-a-time loop, but it starts at the load event (not 1.5 s
+    // later), goes on to the next page on the next frame (not after 400 ms + an idle slot) and does not wait for a rest
+    // in the input; it still yields to the camera (skipped while it moves, aborted by any camera frame, retried soon).
+    // Opt-in: fresh-profile A/B, 4 pairs, scrolling from 1 s: total freeze time in 1-5 s 1.75/2.23/2.18/2.35 s off vs
+    // 2.55/1.77/2.58/2.53 s on (not lower: a visitor scrolling at once aborts the warm-ups anyway), and the background's
+    // first WebGL draw 2.9-3.3 s off vs 2.9-4.7 s on (later).
+    var WGN = /[?&]wgn=1(&|$)/.test(location.search);
+    var soon = function (ms) { if (WGN) setTimeout(function () { requestAnimationFrame(next); }, Math.min(ms, 100)); else setTimeout(function () { idle(next, { timeout: 3000 }); }, ms); };
+    if (WNI || WPI) ['pointermove', 'pointerdown', 'wheel', 'keydown', 'touchstart'].forEach(function (ev) {
+      window.addEventListener(ev, function () { lastIn = performance.now(); }, { passive: true, capture: true });
+    });
     function next() {
       if (isPhone()) return;
-      if (fl || wc.on) { setTimeout(function () { idle(next, { timeout: 3000 }); }, 500); return; }
+      if (fl || wc.on) { soon(500); return; }
       if (!todo.length) {
         if (!sheet) return;
+        if (WNI && !WGN && performance.now() - lastIn < WNI_MS) { setTimeout(function () { idle(next, { timeout: 3000 }); }, WNI_MS - (performance.now() - lastIn) + 50); return; }
         sheet = false;
         log('sheet start');
         var stop = warmTransitions(function () { warmUndo = null; log('sheet done'); });
-        warmUndo = function () { warmUndo = null; stop(); sheet = true; log('sheet abort'); setTimeout(function () { idle(next, { timeout: 3000 }); }, 1000); };
+        warmUndo = function () { warmUndo = null; stop(); sheet = true; log('sheet abort'); soon(1000); };
         return;
       }
+      // ?wpi=0 turns off: a page warm-up also waits for WNI_MS without input. It used to start in any short rest of the
+      // camera (a pause between wheel flicks), copy the whole page (~285 elements, 30 images) and be aborted by the next
+      // flick: counted 3 copies inside 6 s of fast scrolling. The copy and its image loads land on the scroll's frames.
+      if (WPI && !WGN && performance.now() - lastIn < WNI_MS) { setTimeout(function () { idle(next, { timeout: 3000 }); }, WNI_MS - (performance.now() - lastIn) + 50); return; }
       var k = todo.shift(), pg = pages[k];
       if (!pg) { idle(next, { timeout: 3000 }); return; }
       if (pg.style.contentVisibility === 'hidden') {
@@ -672,12 +696,36 @@ export function initZoomCamera() {
       log(k + ' start');
       var stop = warmPage(pg, function () {
         warmUndo = null; log(k + ' done');
-        setTimeout(function () { idle(next, { timeout: 3000 }); }, 400); // let the compiles finish off-thread
+        soon(400); // let the compiles finish off-thread
       });
-      warmUndo = function () { warmUndo = null; stop(); todo.unshift(k); log(k + ' abort'); setTimeout(function () { idle(next, { timeout: 3000 }); }, 1000); };
+      warmUndo = function () { warmUndo = null; stop(); todo.unshift(k); log(k + ' abort'); soon(1000); };
     }
-    function start() { idle(next, { timeout: 3000 }); }
-    if (document.readyState === 'complete') setTimeout(start, 1500); else window.addEventListener('load', function () { setTimeout(start, 1500); }, { once: true });
+    function start() { if (WGN) requestAnimationFrame(next); else idle(next, { timeout: 3000 }); }
+    // ?wew=1 turns on: the early warm-up. Measured on the user's own Edge (in-page freeze log): every freeze of a visit
+    // fell in the first ~3.5 s, while scrolling, with no long script in any of them (GPU work: the first draw of each
+    // kind of content compiles its GPU program). The polite warm-up below only starts 1.5 s after load and waits for a
+    // rest, so a visitor who scrolls at once meets those first draws mid-scroll. Instead, two frames after the page is
+    // first drawn, every page is drawn once invisibly together (one box, gpu-warm.js warmPages), then the transitions'
+    // sheet: the compiles land before the first scroll. Not aborted by the camera: aborting would only move them back
+    // into the scroll. Then the usual loop has nothing left but pages that failed.
+    // Opt-in (?wew=1): measured on fresh profiles (first visit), 3 pairs, first 1-4.5 s while scrolling: fewer freezes
+    // (8/8/5 -> 5/3/4) but longer in total (2.3-2.7 s -> 3.0-4.4 s: all pages at once is one 2.5-3.5 s burst of GPU work),
+    // and the animated background started ~3.5 s later (first WebGL draw 3.8/3.8/6.7 s -> 7.4/none/7.7 s).
+    var WEW = paint && /[?&]wew=1(&|$)/.test(location.search);
+    if (WEW && !isPhone()) {
+      requestAnimationFrame(function () { requestAnimationFrame(function () {
+        var pgs = todo.map(function (k) { return pages[k]; }).filter(Boolean);
+        pgs.forEach(function (pg) { if (pg.style.contentVisibility === 'hidden') { pg.style.contentVisibility = 'visible'; void pg.offsetHeight; pg.style.contentVisibility = 'hidden'; } });
+        todo = []; log('early start');
+        warmPages(pgs, function () {
+          log('early pages done'); sheet = false;
+          warmTransitions(function () { log('early sheet done'); });
+        });
+      }); });
+      return;
+    }
+    var D0 = WGN ? 0 : 1500;
+    if (document.readyState === 'complete') setTimeout(start, D0); else window.addEventListener('load', function () { setTimeout(start, D0); }, { once: true });
   })();
   // The Looks picker (scripts/looks.ts) switches the transition and the smoothing live. A new transition is
   // redrawn at once for where the camera is (a flight in progress just carries on with it).

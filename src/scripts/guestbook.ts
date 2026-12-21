@@ -85,7 +85,7 @@ async function init(root: HTMLElement) {
   const submit = $<HTMLButtonElement>('[data-gb-submit]');
   const pad = setupDoodle(root);
 
-  if (!API) return; // not connected: keep the disabled form and the sample notes
+  if (!API) return; // not connected: keep the disabled form and the saved notes
   status.textContent = 'opening the guestbook…';
 
   let next: number | null = null;
@@ -112,7 +112,7 @@ async function init(root: HTMLElement) {
     fields.disabled = false;
     status.textContent = 'leave a note, a link, maybe a doodle. it shows up on the wall.';
   } catch {
-    status.textContent = "the guestbook isn't connected right now, so these are sample notes. try again later!";
+    status.textContent = "the guestbook isn't connected right now, so these are saved notes from the wall. try again later!";
     return;
   }
 

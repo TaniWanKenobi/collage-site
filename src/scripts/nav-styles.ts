@@ -419,7 +419,7 @@ export function initNavStyle(hud: HTMLElement) {
 }
 
 /* ---------------- switching ---------------- */
-const NAVS = /^(dots|frost|lens|drop|bubble|water|dock|goo|thread|dockline|odometer)$/;
+const NAVS = /^(dots|frost|lens|drop|bubble|water|dock|goo|thread|dockline|odometer|pill)$/;
 
 // Tear down whatever style is running and start v (dockline, the default, for anything unknown). The current-section marker
 // appears where the camera already is: each style reads aria-current on start and jumps there.
@@ -428,8 +428,10 @@ export function setNav(hud: HTMLElement, v: string) {
   teardown(hud);
   hud.dataset.nav = v;
   // .nv resets the glass rules that apply to every non-dots style for the four non-glass looks.
-  hud.classList.toggle('nv', /^(dock|dockline|goo|thread|odometer)$/.test(v));
+  hud.classList.toggle('nv', /^(dock|dockline|goo|thread|odometer|pill)$/.test(v));
   const g = gen;
+  // pill: the top bar after Fallen's review tab bar (pill-nav.ts); the dot rail is hidden but still drives the camera
+  if (v === 'pill') { import('./pill-nav').then((m) => { if (g === gen) m.initPillNav(hud); }); return; }
   // lens / water: the 21st.dev liquid-glass ports (loaded only when picked)
   if (v === 'lens' || v === 'water') import('./liquid-nav').then((m) => { if (g === gen) m.initLiquidNav(hud); });
   if (v !== 'water') initNavStyle(hud);

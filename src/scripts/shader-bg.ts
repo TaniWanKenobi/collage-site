@@ -96,7 +96,7 @@ function start() {
   // Live: the variant shader draws every frame. Baked: it draws once into `tex`, DISPLAY draws every frame.
   let shadeProg: WebGLProgram | null = null, showProg: WebGLProgram | null = null;
   let baked = false, pointer: BgVariant['pointer'], speed = 1, tex: WebGLTexture | null = null, fbo: WebGLFramebuffer | null = null;
-  let texW = 0, texH = 0;
+  let texW = 0, texH = 0, cell = 0, cssK = 0.5;
   const locs = new Map<string, WebGLUniformLocation | null>();
   const loc = (p: WebGLProgram, n: string) => {
     const k = (p === shadeProg ? 's' : 'd') + n;
@@ -116,6 +116,8 @@ function start() {
   (window as unknown as { __bgSetMove?: (m: Move) => void }).__bgSetMove = (m) => { if (MOVES.includes(m)) move = m; };
   const shown: { t: number | null; z: number | null; px: number | null; py: number | null } = { t: null, z: null, px: null, py: null };
   let shownAt = 0, halfN = 0, restT = 0;
+  const PTR30 = /[?&]bgfps=30(&|$)/.test(location.search);
+  let camAsk = false, eased = false, drawnAt = -1e9;
   const REST_MS = 200, SETTLE_S = 0.12;
   window.__bgFrames = 0;
 
@@ -126,9 +128,21 @@ function start() {
 
   function size() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (cell) {
+      // (?bgs=) A whole number of device pixels per canvas pixel (>= 2): even, crisp dither cells. The canvas is sized
+      // up to cover the viewport and shown at exactly that many device px per pixel (the overhang is off-screen).
+      const d = Math.min(window.devicePixelRatio || 1, 3), dev = Math.max(2, Math.round(cell * d));
+      cssK = d / dev;
+      const w = Math.max(1, Math.ceil(window.innerWidth / dev * d)), h = Math.max(1, Math.ceil(window.innerHeight / dev * d));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w; canvas.height = h;
+        canvas.style.width = w / cssK + 'px'; canvas.style.height = h / cssK + 'px';
+      }
+      return;
+    }
     const k = Math.min(0.5 * dpr, 1);
     const w = Math.max(1, Math.round(window.innerWidth * k)), h = Math.max(1, Math.round(window.innerHeight * k));
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; canvas.style.width = canvas.style.height = ''; }
   }
 
   // Baked variants: (re)draw the texture when the canvas size changes. Time is fixed at 0 (no animation, only parallax).
@@ -182,6 +196,10 @@ function start() {
     raf = 0;
     if (lost || !showProg || document.hidden || stacked.matches) return;
     if (cam.open && !dirty) return; // a section page covers the world
+    // (?bgfps=30, opt-in, a small look change awaiting a decision) Frames that only the pointer asks for (no camera
+    // frame, resize or theme change) are drawn on every other display frame: the ripple follows the pointer at 30 fps.
+    if (PTR30 && !dirty && !camAsk && !eased && now - drawnAt < 1000 / 30 - 8) { raf = requestAnimationFrame(draw); return; }
+    camAsk = false; drawnAt = now;
     dirty = false;
     const more = !!pointer && step(now);
     size();
@@ -203,6 +221,7 @@ function start() {
       easing = Math.abs(shown.t! - tgt.t) + Math.abs(shown.z! - tgt.z) + Math.abs(shown.px! - tgt.px) + Math.abs(shown.py! - tgt.py) > 0.003;
       if (!easing) Object.assign(shown, tgt);
     } else Object.assign(shown, tgt);
+    eased = easing;
     shownAt = now;
     const z = shown.z!, px = shown.px!, py = shown.py!;
     gl!.useProgram(showProg);
@@ -213,16 +232,37 @@ function start() {
     if (!baked) { gl!.uniform1f(loc(showProg!, 'u_t'), shown.t!); setPal(showProg!); }
     if (pointer) {
       // The canvas is fixed and full-viewport, so client coords map straight to canvas px (y flipped).
-      const sx = canvas.width / (window.innerWidth || 1), sy = canvas.height / (window.innerHeight || 1);
+      const sx = cell ? cssK : canvas.width / (window.innerWidth || 1), sy = cell ? cssK : canvas.height / (window.innerHeight || 1);
       gl!.uniform2f(loc(showProg!, 'u_ptr'), ptr.x * sx, canvas.height - ptr.y * sy);
       gl!.uniform1f(loc(showProg!, 'u_pk'), reduced ? 0 : ptr.k); // reduced motion: the static base look
       gl!.uniform2f(loc(showProg!, 'u_pv'), ptr.vx, ptr.vy);
+      gl!.uniform1f(loc(showProg!, 'u_pc'), (now / 1000) % 1000);
     }
     gl!.drawArrays(gl!.TRIANGLES, 0, 3);
     window.__bgFrames!++;
     if (more || easing) request();
   }
   function request() { if (!raf) raf = requestAnimationFrame(draw); }
+  // ?bgbench=1 (measuring only): window.__bgBench(n) draws the current variant n times back to back and waits for the
+  // GPU (a 1-pixel readPixels), returning ms per draw: the background's GPU cost per frame on this machine.
+  if (/[?&]bgbench=1(&|$)/.test(location.search)) (window as unknown as { __bgBench?: (n: number) => number }).__bgBench = (n) => {
+    const px = new Uint8Array(4);
+    draw(performance.now()); gl!.readPixels(0, 0, 1, 1, gl!.RGBA, gl!.UNSIGNED_BYTE, px);
+    const t0 = performance.now();
+    for (let i = 0; i < n; i++) { dirty = true; draw(t0 + i * 16); }
+    gl!.readPixels(0, 0, 1, 1, gl!.RGBA, gl!.UNSIGNED_BYTE, px);
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    return (performance.now() - t0) / n;
+  };
+  // ?bgbench=1: window.__bgPix(x, y, k) holds the pointer still at client (x, y) with strength k (0 = no pointer) and velocity vx,
+  // draws one frame and returns its pixels (RGBA, canvas size, bottom row first), for pixel checks of a variant.
+  if (/[?&]bgbench=1(&|$)/.test(location.search)) (window as unknown as { __bgPix?: (x: number, y: number, k: number, vx?: number) => Uint8Array }).__bgPix = (x, y, k, vx = 0) => {
+    const t = performance.now(); Object.assign(ptr, { tx: x, ty: y, x, y, k, vx, vy: 0, inside: k > 0, last: t, t });
+    dirty = true; draw(t); if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    const px = new Uint8Array(canvas.width * canvas.height * 4);
+    gl!.readPixels(0, 0, canvas.width, canvas.height, gl!.RGBA, gl!.UNSIGNED_BYTE, px);
+    return px;
+  };
 
   const offs: (() => void)[] = [];
   const on = (t: EventTarget, type: string, fn: EventListener) => { t.addEventListener(type, fn); offs.push(() => t.removeEventListener(type, fn)); };
@@ -238,8 +278,8 @@ function start() {
     // frame was the one WebGL draw left in every scroll / flight frame (the 3D models and globe already hold theirs).
     //  live: every camera frame. half: every other one. hold: none while the camera moves (the collage covers most of
     //  it and is itself moving), then one short eased catch-up once it rests (still frame, or REST_MS with no frame).
-    if (move === 'live' || cam.still) { request(); return; }
-    if (move === 'half') { if (++halfN % 2 === 0) request(); }
+    if (move === 'live' || cam.still) { camAsk = true; request(); return; }
+    if (move === 'half') { if (++halfN % 2 === 0) { camAsk = true; request(); } }
     clearTimeout(restT);
     restT = window.setTimeout(request, REST_MS);
   });
@@ -288,7 +328,8 @@ function start() {
       pointer = baked ? undefined : variant.pointer;
       ptr.k = 0; ptr.vx = ptr.vy = 0; ptr.inside = false;
       speed = variant.speed ?? 1;
-      shadeProg = compile(gl, HEAD + variant.frag + main(baked ? EXT : 1, !baked));
+      cell = variant.cell || 0;
+      shadeProg = compile(gl, HEAD + variant.frag + main(baked ? EXT : 1, !baked, !variant.noGrain));
       showProg = baked ? compile(gl, DISPLAY) : shadeProg;
       if (!shadeProg || !showProg) return false;
       if (baked) { tex = gl.createTexture(); fbo = gl.createFramebuffer(); }
@@ -311,6 +352,10 @@ function start() {
   };
 }
 
+// ?bgv=<style> (or ?bgs=): the ripple's look (shaders/ripple-styles.glsl.ts); the Looks picker changes it live.
+// Default BGV_DEF = bayer-nolight (the riso dither without the light round the pointer, picked 2026-12-20; ?bgv=bayer has it); ?bgv=contours = the plain contour lines.
+const BGV_DEF = 'bayer-nolight';
+let BGS: string | null = new URLSearchParams(location.search).get('bgv') ?? new URLSearchParams(location.search).get('bgs') ?? BGV_DEF;
 let bg: ReturnType<typeof start> = null;
 let want = '';
 let req = 0;
@@ -328,7 +373,10 @@ export async function setBg(name: string) {
   want = name;
   const r = ++req;
   if (!name || !document.getElementById('zm-root')) { off(); return; }
-  const variant = (await LOADERS[name]()).default;
+  // The ripple's look (BGS, default bayer); contours or an unknown name = the plain contour ripple.
+  const variant = name === 'ripple' && BGS
+    ? ((await import('./shaders/ripple-styles.glsl')).rippleStyle(BGS) || (await LOADERS[name]()).default)
+    : (await LOADERS[name]()).default;
   if (r !== req) return; // switched again while loading
   if (!bg) bg = start();
   if (bg && !bg.use(name, variant)) off();
@@ -338,9 +386,34 @@ export async function setBg(name: string) {
 window.addEventListener('looks:change', (e) => {
   const d = (e as CustomEvent<{ key: string; value: string }>).detail;
   if (d?.key === 'bg') setBg(pickBg(d.value)).catch(() => {});
+  // The ripple's look: switch to the ripple in that look (a re-pick of the same background reloads its shader).
+  if (d?.key === 'bgv') { BGS = d.value || BGV_DEF; want = ''; setBg('ripple').catch(() => {}); }
 });
 // Lite mode (Base.astro): the flat background unless ?bg= asks for one; "lite:on" (zoom-camera.js measured late
 // frames mid-visit) turns it off on the spot.
 const bgParam = new URLSearchParams(location.search).get('bg');
-setBg(bgParam === null && document.documentElement.hasAttribute('data-lite') ? '' : pickBg(bgParam)).catch(() => {});
+// ?bgi=0 turns off: the first start waits until the page's first raster is done. Creating a WebGL context and linking its
+// program are synchronous calls into the GPU process, and they queue behind whatever the GPU main thread is doing. At
+// page load that is the first raster of the collage, which compiles a few dozen GPU programs (1-1.5 s on a slow GPU), so
+// the main thread sat blocked inside this script for ~1.1 s (GetString 755 ms + CheckFramebufferStatus 231 + GetProgramiv
+// 124, traced) with no input and no frames. Waiting for the load event and then three animation frames in a row that each
+// arrive on time (the compositor and the GPU have caught up), then an idle slot, the same calls return in a few ms. The
+// background shows the flat CSS colour until then, as it already did while those calls were blocked.
+const BGI = !/[?&]bgi=0(&|$)/.test(location.search);
+function whenGpuQuiet(go: () => void) {
+  let ok = 0, last = 0, done = false;
+  const idle = (fn: () => void) => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 1000 }) : setTimeout(fn, 50));
+  const finish = () => { if (!done) { done = true; idle(go); } };
+  const frame = (t: number) => {
+    if (done) return;
+    ok = last && t - last < 25 ? ok + 1 : 0;
+    last = t;
+    if (ok >= 3) finish(); else requestAnimationFrame(frame);
+  };
+  const begin = () => { requestAnimationFrame(frame); setTimeout(finish, 6000); }; // never later than 6 s after load
+  if (document.readyState === 'complete') begin(); else window.addEventListener('load', begin, { once: true });
+}
+// (Skipped if the Looks picker or "lite:on" already chose a background in the meantime.)
+const first = () => req ? undefined : setBg(bgParam === null && document.documentElement.hasAttribute('data-lite') ? '' : pickBg(bgParam)).catch(() => {});
+if (BGI && !document.hidden) whenGpuQuiet(first); else first();
 window.addEventListener('lite:on', () => { if (bgParam === null) setBg('').catch(() => {}); });

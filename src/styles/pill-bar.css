@@ -9,7 +9,8 @@
   border: 0; border-radius: 999px; background: none; color: var(--text); font: inherit; font-size: 13px; font-weight: 500;
   white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
-.pbi > .pbi-tab { opacity: 0.55; transition: opacity 0.15s; }
+/* inactive tabs: 0.6, not 0.55 — 4.83:1 on the default theme's --bg-2 (0.55 measured 4.32:1, under WCAG 1.4.3's 4.5:1) */
+.pbi > .pbi-tab { opacity: 0.6; transition: opacity 0.15s; }
 .pbi > .pbi-tab:hover:not([data-state='active']) { opacity: 0.85; }
 .pbi-inner { display: inline-flex; align-items: center; gap: 0.4rem; transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .pbi > .pbi-tab[data-state='active'] { cursor: grab; touch-action: none; }

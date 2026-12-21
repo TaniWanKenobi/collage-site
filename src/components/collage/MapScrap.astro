@@ -12,7 +12,7 @@ const attrs = desk
   ? { 'data-jump': 'map', 'data-rot': '-5' }
   : { href: '#sec-map', 'aria-label': 'Places' };
 const Tag = desk ? 'div' : 'a';
-// The card is a baked OpenStreetMap image (scripts/map/render-card.mjs); pins come from places.json.
+// The card is a baked label-free map image (NASA GIBS land/water from OpenStreetMap data) (scripts/map/render-card.mjs); pins come from places.json.
 // Desktop: the scrap is a map folded in four. The panel (and the page in it) is the whole unfolded sheet, twice the
 // scrap's size and centred on it, so the folded packet sits exactly where the scrap always did; the object
 // transition (scripts/zoom-tx-object.js) unfolds it into the page. Only the packet takes clicks.

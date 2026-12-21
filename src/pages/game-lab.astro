@@ -1,0 +1,39 @@
+---
+// DEV-ONLY PAGE: delete before launch (along with nothing else; the games themselves live in scripts/games/).
+// /game-lab: test bench for the 404 easter-egg games. Opens the real games shell (scripts/games/shell.ts) without the
+// 404's trigger: /game-lab?game=<id> jumps straight to one game, /game-lab shows the chooser. noindex (LabBase), and
+// nothing on the site links here. The site has no sitemap yet; if one is added, exclude /game-lab the way /404 is.
+import LabBase from '../components/lab/LabBase.astro';
+import '../styles/404.css';
+import book from '../assets/collage/book-shadow-def.webp';
+import cassette from '../assets/collage/cassette-shadow-def.webp';
+import trophy from '../assets/collage/trophy-shadow-def.webp';
+import { url } from '../lib/sections';
+const stickers = [
+  { src: book.src, w: book.width, h: book.height, kind: 'book' },
+  { src: cassette.src, w: cassette.width, h: cassette.height, kind: 'cassette' },
+  { src: trophy.src, w: trophy.width, h: trophy.height, kind: 'trophy' },
+];
+const me = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/tanishq-grape-cut-def.webp`;
+---
+<LabBase title="Game lab (dev only)" description="Dev-only test bench for the 404 mini-games.">
+  <main id="game-lab" data-stickers={JSON.stringify(stickers)} data-me={me} data-home={url('')}>
+    <p class="mono" style="padding: 16px; color: var(--muted)">Game lab (dev only). Loading the games…</p>
+  </main>
+</LabBase>
+
+<script>
+  import { openGames } from '../scripts/games/shell';
+  const el = document.getElementById('game-lab');
+  if (el) {
+    const q = new URLSearchParams(location.search);
+    openGames({
+      stickers: JSON.parse(el.dataset.stickers || '[]'),
+      me: el.dataset.me || '',
+      home: el.dataset.home || '/',
+      game: q.get('game'),
+      found: false,
+      onClose() { el.innerHTML = '<p class="mono" style="padding: 16px">Game lab (dev only). <a href="?">Open the games again</a></p>'; },
+    });
+  }
+</script>

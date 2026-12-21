@@ -4,6 +4,7 @@
 import { getCollection } from 'astro:content';
 import Section from './Section.astro';
 import { url } from '../../lib/sections';
+import { postThumb } from '../../lib/post-thumbs';
 import '../../styles/blog.css';
 interface Props { back?: boolean }
 const posts = (await getCollection('blog')).sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
@@ -14,6 +15,7 @@ const full = (d: Date) => d.toLocaleString('en-US', { month: 'long', day: 'numer
   <ol class="blog-list" data-hover-list>
     {posts.map((p) => (
       <li class="blog-row" data-ph={p.data.placeholder ? '' : undefined}>
+        <span class="blog-thumb" aria-hidden="true"><img src={postThumb(p.data.kind)} alt="" loading="lazy" decoding="async" draggable="false" /></span>
         <time class="mono blog-stamp" datetime={p.data.date.toISOString().slice(0, 10)}>
           <span class="sr-only">{full(p.data.date)}</span>
           <span class="blog-month" aria-hidden="true">{month(p.data.date)}</span>

@@ -1,10 +1,12 @@
 ---
 // Guestbook: visitors leave a name, a message, an optional link and an optional doodle. The site stays static;
 // entries live in a Cloudflare Worker + D1 (guestbook-worker/), whose URL comes from PUBLIC_GUESTBOOK_URL.
-// Until that is set (or when the Worker can't be reached) the form stays disabled and sample notes show instead.
+// Until that is set (or when the Worker can't be reached) the form stays disabled and a saved snapshot of the wall shows
+// instead: data/guestbook-preview.json, its doodles in public/gb-preview/ (refresh both by hand now and then).
 import Section from './Section.astro';
 import '../../styles/guestbook.css';
-import samples from '../../data/guestbook-samples.json';
+import { url } from '../../lib/sections';
+import samples from '../../data/guestbook-preview.json';
 interface Props { back?: boolean }
 // Unique per render: the section can be in the DOM twice (zoom page + phone layout), so ids must not collide.
 const uid = 'gb' + Math.random().toString(36).slice(2, 8);
@@ -23,7 +25,7 @@ const pens = [
     <span aria-hidden="true" class="tape t-purple" style="top: -12px; left: 38%; width: 92px; transform: rotate(-2.5deg)"></span>
     <h3 class="gb-form-h" id={`${uid}-h`}>Sign the guestbook</h3>
     <p class="mono gb-status" data-gb-status role="status">
-      the guestbook isn't connected yet, so these are sample notes. check back soon!
+      the guestbook isn't connected yet, so these are saved notes from the wall. check back soon!
     </p>
     <fieldset class="gb-fields" data-gb-fields disabled>
       <legend class="gb-sr">Your note</legend>
@@ -76,8 +78,9 @@ const pens = [
   <div class="gb-wall-wrap">
     <ol class="gb-wall" data-gb-list aria-label="Guestbook notes">
       {samples.map((s, i) => (
-        <li class={`gb-note ${papers[i % papers.length]}`} style={`--tilt: ${tilts[i % tilts.length]}deg`} data-ph data-gb-sample>
+        <li class={`gb-note ${papers[i % papers.length]}`} style={`--tilt: ${tilts[i % tilts.length]}deg`} data-gb-sample>
           <p class="gb-msg">{s.message}</p>
+          {s.doodle && <div class="gb-doodle"><img src={url(s.doodle)} alt={`Doodle by ${s.name}`} width="320" height="200" loading="lazy" decoding="async" /></div>}
           <div class="gb-meta mono">
             {s.link ? <a href={s.link} rel="nofollow ugc noopener" target="_blank">{s.name}</a> : <span>{s.name}</span>}
             <span>{s.date}</span>

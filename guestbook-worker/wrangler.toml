@@ -4,6 +4,8 @@ compatibility_date = "2026-10-01"
 
 # IP_SALT is a secret: set it with `npx wrangler secret put IP_SALT` (production)
 # or in a local .dev.vars file (IP_SALT=anything) for `wrangler dev`.
+# SCORE_SECRET signs the 404 games' leaderboard round tokens (falls back to IP_SALT): `npx wrangler secret put SCORE_SECRET`.
+# SCORE_SECRET signs the games leaderboard round tokens (falls back to IP_SALT): `npx wrangler secret put SCORE_SECRET`.
 
 [[d1_databases]]
 binding = "DB"

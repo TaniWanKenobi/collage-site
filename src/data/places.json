@@ -1,10 +1,14 @@
 [
   { "id": "bayonne", "name": "Bayonne, NJ", "lat": 40.6687, "lng": -74.1143, "when": "Home", "home": true,
-    "note": "Home base. Where most of the projects on this site got built." },
+    "note": "Home base. Where most of the projects on this site got built.",
+    "banner": "", "story": "", "photos": [] },
   { "id": "place-1", "name": "San Francisco, CA", "lat": 37.7749, "lng": -122.4194, "when": "2025", "placeholder": true,
-    "note": "Flew out for a weekend hackathon. Slept about six hours total and came home with a working demo." },
+    "note": "Flew out for a weekend hackathon. Slept about six hours total and came home with a working demo.",
+    "banner": "", "story": "", "photos": [] },
   { "id": "place-2", "name": "London, UK", "lat": 51.5072, "lng": -0.1276, "when": "2024", "placeholder": true,
-    "note": "Family trip. Spent a whole afternoon in the Science Museum's computing gallery." },
+    "note": "Family trip. Spent a whole afternoon in the Science Museum's computing gallery.",
+    "banner": "", "story": "", "photos": [] },
   { "id": "place-3", "name": "Mumbai, India", "lat": 19.076, "lng": 72.8777, "when": "2023", "placeholder": true,
-    "note": "Visiting family over the summer. Street food, monsoon rain, and a lot of chai." }
+    "note": "Visiting family over the summer. Street food, monsoon rain, and a lot of chai.",
+    "banner": "", "story": "", "photos": [] }
 ]

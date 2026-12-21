@@ -30,6 +30,10 @@ const GROUPS: Group[] = [
     ['ticket', 'ticket'], ['cut', 'cut here'], ['peel', 'peel'], ['frame', 'frame']] },
   // Hovering a piece: lift + tilt, or play the start of its own object transition (hover-preview.js).
   { key: 'hover', label: 'Hover', def: '', opts: [['', 'tilt'], ['preview', 'preview']] },
+  // Looks for the interactive background (?bgv=, shader-bg.ts + shaders/ripple-styles.glsl.ts); default = riso dither.
+  { key: 'bgv', label: 'Background', def: 'bayer-nolight', opts: [
+    ['bayer-nolight', 'riso dither'], ['dither-scatter', 'riso grain'], ['dither-chunky', 'riso chunky'], ['dither-warp', 'riso bulge'], ['bayer', 'riso + glow'], ['bayer-ring', 'riso rings'], ['bayer-warp', 'riso wake'], ['bayer-still', 'riso still'], ['contours', 'contours'], ['riso', 'riso 2-ink'], ['paper', 'paper'], ['marble', 'marbling'],
+    ['grid', 'cutting mat'], ['hatch', 'pencil hatch']] },
   // Settled and no longer picked here (their URL params still work): nav = dock + thread, bg = ripple,
   // Spotify card = embed (disc on light themes), whoosh = swoop at 200 ms / 100 %, UI sound = tick.
   { key: 'smooth', label: 'Scroll smoothing', def: '', opts: [] }, // rendered as a slider (smoothControl)
@@ -40,6 +44,7 @@ const GROUPS: Group[] = [
 const LOADERS: Record<string, () => Promise<unknown>> = {
   nav: () => import('./nav-styles'),
   bg: () => import('./shader-bg'),
+  bgv: () => import('./shader-bg'),
   music: () => import('./sound'),
   sfx: () => import('./sound'),
   whoosh: () => import('./sound'),

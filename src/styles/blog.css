@@ -55,3 +55,59 @@
 .prose pre code { padding: 0; background: none; font-size: inherit; }
 .prose img { max-width: 100%; height: auto; }
 .prose hr { border: 0; border-top: 2px dashed var(--line); margin: 2em 0; }
+
+/* =====================================================================================================
+   Banner layout (picked 2026-12-06 from the design previews, "xfoxmoss", after foxmoss.com/blog). Laid over the rules
+   above. Every selector starts with html:root so these overrides keep the weight they were designed with.
+   Writing list: a two-up grid of 2:1 banners (.blog-thumb, lib/post-thumbs.ts), a big bold title under each, then the
+   date and nothing else. Hover moves nothing: the title and date shift to the accent and the banner gains a deep
+   drop shadow.
+   Post page: a wide 2:1 banner first (.post-banner), then a centred date, a giant bold title and a 1px rule; the award
+   line is plain italic text. The body is a narrower column; section headings are big and bold, and one accent is
+   reused for bold links and the blockquote's thick left rule.
+   ===================================================================================================== */
+/* shared: the visually hidden full date ("October 1, 2026") shown as plain text */
+html:root .blog-stamp .sr-only { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto; white-space: nowrap; }
+
+/* Writing list */
+html:root .blog-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px 32px; max-width: 960px; padding: 12px 0 8px; }
+html:root .blog-row, html:root .blog-row:last-child { display: flex; flex-direction: column; gap: 0; padding: 0; border: 0; }
+html:root .blog-thumb { display: flex; align-items: center; justify-content: center; aspect-ratio: 2 / 1; min-height: 0; margin-bottom: 18px; overflow: hidden; border-radius: 12px; background: radial-gradient(120% 100% at 20% 15%, color-mix(in srgb, var(--accent) 30%, var(--bg)), var(--bg) 75%); box-shadow: 0 0 0 transparent; transition: box-shadow .2s; }
+html:root .blog-thumb img { width: 78%; height: 86%; object-fit: contain; }
+html:root .blog-row:is(:hover, :focus-within) .blog-thumb { box-shadow: 0 2px 4px color-mix(in srgb, var(--shadow) 40%, transparent), 0 10px 20px color-mix(in srgb, var(--shadow) 50%, transparent), 0 24px 48px color-mix(in srgb, var(--shadow) 60%, transparent); }
+html:root .blog-main { order: 1; }
+html:root .blog-title { font-size: clamp(24px, 2.4vw, 30px); font-weight: 700; line-height: 1.12; letter-spacing: -0.02em; }
+html:root .blog-title a { transition: color .2s; }
+html:root :is(.blog-excerpt, .blog-meta, .blog-month, .blog-day) { display: none; }
+html:root .blog-row .blog-stamp, html:root .blog-row:nth-child(even) .blog-stamp { order: 2; display: block; width: auto; height: auto; margin-top: 6px; background: none; color: var(--text); outline: 0; box-shadow: none; transform: none; border-radius: 0; font-family: var(--font-display); font-size: 17px; transition: color .2s; }
+html:root .blog-row:is(:hover, :focus-within) :is(.blog-title a, .blog-stamp) { color: var(--accent-ink); }
+html:root .blog-won { order: 3; align-self: flex-start; margin-top: 10px; padding: 2px 10px; transform: none; box-shadow: none; }
+@media (max-width: 759px) {
+  html:root .blog-list { grid-template-columns: minmax(0, 1fr); gap: 36px; }
+  html:root .blog-thumb { margin-bottom: 14px; }
+  html:root .blog-title { font-size: 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:root :is(.blog-thumb, .blog-title a, .blog-stamp) { transition: none; }
+}
+
+/* Post page */
+html:root .post { max-width: 1020px; }
+html:root .post-banner { display: flex; align-items: center; justify-content: center; aspect-ratio: 2 / 1; min-height: 0; margin: 24px 0 36px; overflow: hidden; border-radius: 12px; background: radial-gradient(110% 100% at 25% 20%, color-mix(in srgb, var(--accent) 28%, var(--bg-2)), var(--bg-2) 70%); }
+html:root .post-banner img { width: 70%; height: 84%; min-height: 0; object-fit: contain; }
+html:root .post-head { margin: 0 auto 40px; max-width: 720px; padding-bottom: 28px; border-bottom: 1px solid var(--text); text-align: center; }
+html:root .post-meta { margin-bottom: 12px; font-family: var(--font-display); font-size: 17px; color: var(--text); }
+html:root .post-title { font-size: clamp(38px, 5vw, 60px); font-weight: 800; }
+html:root .post-won { margin-top: 22px; padding: 0; border-radius: 0; background: none; color: var(--text); transform: none; font-family: var(--font-body, inherit); font-size: 15px; font-style: italic; font-weight: 400; }
+html:root .prose { max-width: 720px; margin: 0 auto; font-size: 19px; line-height: 1.75; }
+html:root .post > .post-back:last-child { display: flex; max-width: 720px; margin: 32px auto 0; }
+html:root .prose h2 { margin-top: 1.4em; font-size: clamp(32px, 4vw, 46px); font-weight: 800; line-height: 1.15; }
+html:root .prose a { font-weight: 700; text-decoration: none; }
+html:root .prose a:hover { text-decoration: underline; }
+html:root .prose blockquote { padding: 2px 0 2px 20px; border-left: 4px solid var(--accent); background: none; font-size: inherit; line-height: inherit; color: var(--text); }
+html:root .prose pre { box-shadow: none; }
+@media (max-width: 759px) {
+  html:root .post-banner { margin: 20px 0 28px; }
+  html:root .post-title { font-size: 38px; }
+  html:root .prose h2 { font-size: 30px; }
+}

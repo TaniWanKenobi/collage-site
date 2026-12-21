@@ -38,6 +38,10 @@ interface Slot {
   repaint?: boolean;
   // data-morph: how far the model was turned square to the camera in its last draw (0..1).
   mDrawn?: number;
+  // Page slots: on-screen px per CSS px at the last layout read (view()), reused while the camera moves.
+  pk?: number;
+  // World slots: the model's pixels from the last draw, snapshotted once from the WebGL canvas (see MSS).
+  scratch?: HTMLCanvasElement; sctx?: CanvasRenderingContext2D | null;
 }
 
 // World slots (collage objects): the soft drop shadow is drawn into the 2D canvas with the model, not a CSS
@@ -80,6 +84,22 @@ const MAX_PX = +((/[?&]mbuf=(\d+)/.exec(location.search) || [])[1] || 1536); // 
 const CORE = !/[?&]core=0(&|$)/.test(location.search);
 // Ablation knobs (measurement only): ?maa=0 no MSAA on the shared buffer; ?mfly=0 the morphing model is not redrawn in flight.
 const MAA = !/[?&]maa=0/.test(location.search), MFLY = !/[?&]mfly=0/.test(location.search);
+// ?nlr=0 turns off: no layout reads in a camera frame (see view()).
+const NLR = !/[?&]nlr=0(&|$)/.test(location.search);
+// ?mss=0 turns off: one WebGL snapshot per world-slot draw instead of one per pass (see tick).
+const MSS = !/[?&]mss=0(&|$)/.test(location.search);
+// ?dbuf=0 turns off. The shared WebGL drawing buffer is sized to what the slots on screen draw, in buckets (512 /
+// 1024 / MAX_PX), not always MAX_PX (1536) square. Every drawImage from a WebGL canvas snapshots its WHOLE drawing
+// buffer (an MSAA resolve of all of it, then a copy), whatever part was drawn: the home page's two models draw ~250 x
+// 300 px, yet each spin frame (30/s) resolved and copied 1536^2 twice. Measured (Edge, home page at rest, pointer moving,
+// Windows GPU 3D-engine utilisation of the tab): 56 % -> 46 % at a 512 buffer. Same pixels: each draw sets the same
+// viewport/scissor w x h and reads the same w x h back; only the unused part of the buffer goes. The buffer grows the
+// moment a draw needs more (a flight draws <= FLY_MAX wide, so that is ~never mid-flight) and shrinks only after the
+// camera has rested SHRINK_MS with nothing needing the bigger size.
+const DBUF = !/[?&]dbuf=0(&|$)/.test(location.search);
+const SHRINK_MS = 4000;
+const bucket = (n: number) => Math.min(MAX_PX, n <= 512 ? 512 : n <= 1024 ? 1024 : MAX_PX);
+let bigAt = 0;
 // Idle spin: 30 fps. The slow turn (about a minute per revolution) moves well under a pixel per frame, so this reads
 // as smooth as 60; the old 24 fps read as choppy because 24 does not divide 60 (frames alternated 2 and 3 vsyncs).
 // Each spin frame is woken by a timer SPIN_LEAD ms early, so no animation frame runs in between; a frame counts as
@@ -148,10 +168,11 @@ function init(): boolean {
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.setClearColor(0x000000, 0);
   renderer.setScissorTest(true);
-  // One drawing buffer for every slot, allocated once at the largest size any slot can ask for (MAX_PX square).
-  // Resizing it stalls the GPU for 100-150 ms on an integrated GPU, so it used to grow in steps as the camera zoomed
-  // in, right in the middle of a scroll. Allocating it here costs that once, while the page is loading.
-  renderer.setSize(MAX_PX, MAX_PX, false); bufH = MAX_PX;
+  // One drawing buffer for every slot. Resizing it stalls the GPU for 100-150 ms on an integrated GPU, so it used to
+  // grow in steps as the camera zoomed in, right in the middle of a scroll; then it was allocated once at MAX_PX.
+  // (dbuf) Now it starts at the smallest bucket and is resized only while the camera rests (see fitBuf).
+  bufH = DBUF ? bucket(1) : MAX_PX;
+  renderer.setSize(bufH, bufH, false);
   // Decode meshopt buffers in Web Workers (decodeGltfBufferAsync), not on the main thread.
   try { MeshoptDecoder.useWorkers(Math.min(2, Math.max(1, (navigator.hardwareConcurrency || 2) - 1))); } catch { /* main-thread fallback */ }
   loader = new GLTFLoader();
@@ -290,8 +311,13 @@ function view(s: Slot): number {
   if (s.kind === 'page') {
     const page = s.el.closest<HTMLElement>('.zpage');
     if (!c || !c.open || !page || parseFloat(page.style.opacity || '0') < 0.5) return 0;
+    // This runs inside the camera's frame (onCam), after the camera and the page transition have written their
+    // styles, so a layout read here forced a style + layout pass on every frame of a page opening or closing (traced:
+    // 1-3 ms a frame through the Projects zoom). While the camera moves a drawn slot keeps its last frame anyway, so
+    // the scale measured last time is enough; it is read again once the camera rests.
+    if (NLR && s.pk && s.drawn && camMoving()) return s.pk;
     const w = s.el.offsetWidth;
-    return w ? s.el.getBoundingClientRect().width / w : 0;
+    return (s.pk = w ? s.el.getBoundingClientRect().width / w : 0);
   }
   return 1;
 }
@@ -411,6 +437,12 @@ function tick() {
     todo.push([s, w, h, cw]);
   }
   if (spinDue && todo.some(([s]) => !s.dragging)) spunAt = t;
+  if (DBUF && todo.length) {
+    const need = bucket(todo.reduce((n, [, w, h]) => Math.max(n, w, h), 1));
+    if (need >= bufH) bigAt = t;
+    // Grow at once (the draw needs it); shrink only at rest, SHRINK_MS after the last draw that needed this size.
+    if (need > bufH || (need < bufH && !moving && t - bigAt > SHRINK_MS)) { renderer.setSize(need, need, false); bufH = need; }
+  }
   for (const [s, w, h, cw] of todo) {
     const t0 = now();
     // World slots: canvas px per CSS px for this draw (half in flight), and the shadow padding in canvas px.
@@ -444,7 +476,20 @@ function tick() {
       }
     }
     if (back) { s.camera.position.copy(back); s.camera.lookAt(s.controls.target); } // the orbit controls own the camera
-    const ctx = s.ctx, src = renderer.domElement;
+    const ctx = s.ctx;
+    let src: HTMLCanvasElement = renderer.domElement, sy = bufH - h;
+    // World slots read the drawn model 2-3 times (shadow, hover glow, the model). Each drawImage from the WebGL canvas
+    // is a fresh snapshot of its whole drawing buffer (MSAA resolve + copy of all MAX_PX^2, whatever w x h is), on the
+    // GPU thread that also rasters and composites. So it is snapshotted once, into the slot's own 2D scratch canvas
+    // (w x h, same pixels at 1:1), and the passes read that. ?mss=0 turns off. (Not for tiny draws: a 2D canvas under
+    // ~128x128 px may be kept in CPU memory, and copying WebGL pixels into it would read them back from the GPU.)
+    if (world && MSS && w * h >= 16384) {
+      let sc = s.scratch;
+      if (!sc) { sc = s.scratch = document.createElement('canvas'); s.sctx = sc.getContext('2d'); }
+      if (sc.width !== w || sc.height !== h) { sc.width = w; sc.height = h; } else s.sctx!.clearRect(0, 0, w, h);
+      s.sctx!.drawImage(src, 0, bufH - h, w, h, 0, 0, w, h);
+      src = sc; sy = 0;
+    }
     ctx.clearRect(0, 0, cwPx, chPx);
     if (world) {
       // Shadow-only passes: the model is drawn far off the canvas and its shadow offset back onto it, so the
@@ -452,13 +497,13 @@ function tick() {
       const hv = hoverAmt(s, t), R = SHADOW.rest, H = SHADOW.hover, off = cwPx + 64;
       const pass = (color: string, blur: number, dy: number) => {
         ctx.shadowColor = color; ctx.shadowBlur = blur * kk; ctx.shadowOffsetX = off; ctx.shadowOffsetY = dy * kk;
-        ctx.drawImage(src, 0, bufH - h, w, h, pl - off, pt, w, h);
+        ctx.drawImage(src, 0, sy, w, h, pl - off, pt, w, h);
       };
       if (hv > 0.001) pass(`rgba(${glowRgb},${(H.glowA * hv).toFixed(3)})`, H.glow, 0);
       pass(`rgba(${shadowRgb},${((R.a + (H.a - R.a) * hv) * shadowK).toFixed(3)})`, R.blur + (H.blur - R.blur) * hv, R.dy + (H.dy - R.dy) * hv);
       ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
     }
-    ctx.drawImage(src, 0, bufH - h, w, h, pl, pt, w, h);
+    ctx.drawImage(src, 0, sy, w, h, pl, pt, w, h);
     if (!s.el.classList.contains('is-live')) s.el.classList.add('is-live');
     const d = now() - t0;
     s.cost = s.cost ? s.cost * 0.8 + Math.min(d, 100) * 0.2 : Math.min(d, 20); // first draws upload meshes: not typical
